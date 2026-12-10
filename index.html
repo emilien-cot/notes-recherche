@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'sha256-D3C8q2ru63IY6mmO/MLvDjtbcqeiLAFy9PS8Ln+insI='; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://api.github.com https://generativelanguage.googleapis.com https://api.groq.com https://export.arxiv.org https://api.crossref.org http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -11,6 +12,7 @@
   <link rel="icon" type="image/png" href="./icon-192.png?v=4" />
   <link rel="apple-touch-icon" href="./icon-192.png?v=4" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/dompurify@3.1.7/dist/purify.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -191,6 +193,7 @@
       <button id="btnPreview">Aperçu</button>
       <button id="btnSync" title="Synchronisation bidirectionnelle">Sync</button>
       <button id="btnPushAll" title="Forcer un git push de toutes les notes locales">Push</button>
+      <button id="btnVaultLock" title="Verrouiller ou déverrouiller les clés API">🔓</button>
       <button id="btnCfg">Config</button>
       <button id="btnUpdate" title="Vider le cache et recharger">MàJ</button>
     </div>
@@ -287,10 +290,25 @@
       <div class="btn-group">
         <button type="button" id="btnOpenGraphNote" class="primary" style="display:none;">Ouvrir la note</button>
         <button type="button" id="btnResetGraph">Recentrer</button>
-        <button type="button" onclick="document.getElementById('graphModal').close()">Fermer</button>
+        <button type="button" type="button" data-close-dialog="graphModal">Fermer</button>
       </div>
     </div>
     <canvas id="graphCanvas"></canvas>
+  </dialog>
+
+  <!-- Modale Déverrouillage Coffre-fort PIN -->
+  <dialog id="unlockModal">
+    <h3 style="margin:0 0 8px;">Déverrouiller les clés API</h3>
+    <p style="font-size:0.83rem; color:var(--muted); margin-top:0;">
+      Saisis ton code PIN pour déchiffrer ton token GitHub et tes clés IA en mémoire de session.
+    </p>
+    <label>Code PIN</label>
+    <input id="unlockPinInput" type="password" inputmode="numeric" autocomplete="off" placeholder="Code PIN..." />
+    <div id="unlockErr" style="color:var(--danger); font-size:0.8rem; margin-top:6px; min-height:1.1em;"></div>
+    <div class="btn-group" style="justify-content:flex-end; margin-top:14px;">
+      <button type="button" data-close-dialog="unlockModal">Continuer sans clés</button>
+      <button type="button" id="btnUnlockSubmit" class="primary">Déverrouiller</button>
+    </div>
   </dialog>
 
   <!-- Modale Import arXiv / DOI -->
@@ -300,7 +318,7 @@
     <label>Identifiant ou URL arXiv / DOI</label>
     <input id="refInput" placeholder="Ex: 2405.12345 ou 10.1051/0004-6361/202348000" />
     <div class="btn-group" style="justify-content:flex-end; margin-top:14px;">
-      <button onclick="document.getElementById('refModal').close()">Annuler</button>
+      <button type="button" data-close-dialog="refModal">Annuler</button>
       <button id="btnFetchRef" class="primary">Importer</button>
     </div>
   </dialog>
@@ -308,6 +326,18 @@
   <!-- Modale Configuration + QR Code -->
   <dialog id="cfgModal">
     <h3 style="margin:0 0 8px;">Configuration</h3>
+
+    <div style="background:var(--bg); border:1px solid #334155; border-radius:9px; padding:10px; margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <strong style="font-size:0.88rem; color:var(--ok);">0. Coffre-fort PIN (AES-GCM 256)</strong>
+        <span id="vaultBadge" style="font-size:0.75rem; color:var(--muted);">Non chiffré</span>
+      </div>
+      <label>Définir ou modifier le code PIN (chiffre token GitHub + clés API)</label>
+      <input id="vaultPinInput" type="password" inputmode="numeric" autocomplete="new-password" placeholder="Ex: 4829 (laisser vide = conserver l'état actuel)" />
+      <div style="margin-top:8px; display:flex; justify-content:flex-end;">
+        <button type="button" id="btnRemoveVault" style="font-size:0.76rem; color:#f87171; display:none;">Supprimer le PIN</button>
+      </div>
+    </div>
 
     <div>
       <strong style="font-size:0.9rem; color:var(--accent);">1. Synchronisation GitHub (Auto-sync 5s)</strong>
@@ -361,7 +391,7 @@
     <div class="btn-group" style="justify-content:space-between; margin-top:16px;">
       <button type="button" id="btnGenQr" style="color:var(--accent);">QR Config</button>
       <div class="btn-group">
-        <button onclick="document.getElementById('cfgModal').close()">Fermer</button>
+        <button type="button" data-close-dialog="cfgModal">Fermer</button>
         <button id="btnSaveCfg" class="primary">Enregistrer</button>
       </div>
     </div>
@@ -410,6 +440,8 @@
           localStorage.setItem('rn_whisper_key', d.w || '');
         }
         history.replaceState(null, '', window.location.pathname + window.location.search);
+        localStorage.removeItem('rn_vault_enc');
+        sessionStorage.removeItem('rn_vault_session');
         importedViaQr = true;
       } catch (_) {}
     })();
@@ -493,6 +525,163 @@
     const elStatus = document.getElementById('status');
     const btnUndoAi = document.getElementById('btnUndoAi');
 
+    // Coffre-fort Web Crypto (PBKDF2-SHA256 + AES-GCM 256 bits)
+    const VAULT_STORAGE_KEY = 'rn_vault_enc';
+    const VAULT_SESSION_KEY = 'rn_vault_session';
+    let onUnlockCallback = null;
+
+    const bytesToB64 = (u8) => {
+      let bin = '';
+      for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+      return btoa(bin);
+    };
+    const b64ToBytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+
+    function isVaultConfigured() {
+      return !!localStorage.getItem(VAULT_STORAGE_KEY);
+    }
+    function isVaultUnlocked() {
+      return !!sessionStorage.getItem(VAULT_SESSION_KEY);
+    }
+    function getVaultSecrets() {
+      try {
+        return JSON.parse(sessionStorage.getItem(VAULT_SESSION_KEY) || '{}');
+      } catch (_) {
+        return {};
+      }
+    }
+    function getGhConfig() {
+      const base = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
+      if (isVaultConfigured()) {
+        base.token = getVaultSecrets().ghToken || '';
+      }
+      return base;
+    }
+    function getAiConfig() {
+      const base = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
+      if (isVaultConfigured()) {
+        base.key = getVaultSecrets().aiKey || '';
+      }
+      return base;
+    }
+    function getWhisperKey() {
+      if (isVaultConfigured()) {
+        return getVaultSecrets().whisperKey || '';
+      }
+      return localStorage.getItem('rn_whisper_key') || '';
+    }
+
+    function updateVaultUi() {
+      const btn = document.getElementById('btnVaultLock');
+      if (!isVaultConfigured()) {
+        btn.textContent = '🔓';
+        btn.title = 'Coffre non chiffré (définir un PIN dans Config)';
+        btn.style.color = 'var(--muted)';
+      } else if (isVaultUnlocked()) {
+        btn.textContent = '🔓';
+        btn.title = 'Coffre déverrouillé (cliquer pour verrouiller maintenant)';
+        btn.style.color = 'var(--ok)';
+      } else {
+        btn.textContent = '🔒';
+        btn.title = 'Coffre verrouillé (cliquer pour saisir le PIN)';
+        btn.style.color = 'var(--warn)';
+      }
+    }
+
+    async function deriveAesKey(pin, saltBytes) {
+      const enc = new TextEncoder();
+      const baseKey = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, ['deriveKey']);
+      return crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: saltBytes, iterations: 150000, hash: 'SHA-256' },
+        baseKey,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      );
+    }
+
+    async function encryptSecretsWithPin(pin, secretsObj) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const aesKey = await deriveAesKey(pin, salt);
+      const plainBytes = new TextEncoder().encode(JSON.stringify(secretsObj));
+      const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, plainBytes);
+      localStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify({
+        v: 1,
+        salt: bytesToB64(salt),
+        iv: bytesToB64(iv),
+        cipher: bytesToB64(new Uint8Array(cipherBuf))
+      }));
+      sessionStorage.setItem(VAULT_SESSION_KEY, JSON.stringify(secretsObj));
+      updateVaultUi();
+    }
+
+    async function unlockVaultWithPin(pin) {
+      const raw = localStorage.getItem(VAULT_STORAGE_KEY);
+      if (!raw) return true;
+      const payload = JSON.parse(raw);
+      const aesKey = await deriveAesKey(pin, b64ToBytes(payload.salt));
+      const plainBuf = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: b64ToBytes(payload.iv) },
+        aesKey,
+        b64ToBytes(payload.cipher)
+      );
+      const secretsObj = JSON.parse(new TextDecoder().decode(plainBuf));
+      sessionStorage.setItem(VAULT_SESSION_KEY, JSON.stringify(secretsObj));
+      updateVaultUi();
+      return true;
+    }
+
+    function lockVault() {
+      sessionStorage.removeItem(VAULT_SESSION_KEY);
+      updateVaultUi();
+      if (isVaultConfigured()) {
+        setSyncState('dirty', 'Verrouillé');
+        elStatus.textContent = 'Coffre-fort verrouillé (clés effacées de la session).';
+      }
+    }
+
+    function promptUnlockVault(afterUnlock = null) {
+      onUnlockCallback = afterUnlock;
+      document.getElementById('unlockPinInput').value = '';
+      document.getElementById('unlockErr').textContent = '';
+      document.getElementById('unlockModal').showModal();
+      setTimeout(() => document.getElementById('unlockPinInput').focus(), 60);
+    }
+
+    document.getElementById('btnUnlockSubmit').onclick = async () => {
+      const pin = document.getElementById('unlockPinInput').value;
+      const errEl = document.getElementById('unlockErr');
+      if (!pin) { errEl.textContent = 'Saisis ton code PIN.'; return; }
+      try {
+        await unlockVaultWithPin(pin);
+        document.getElementById('unlockModal').close();
+        elStatus.textContent = 'Coffre-fort déverrouillé.';
+        if (typeof onUnlockCallback === 'function') {
+          const cb = onUnlockCallback;
+          onUnlockCallback = null;
+          cb();
+        } else {
+          syncGitHub(true);
+        }
+      } catch (_) {
+        errEl.textContent = 'Code PIN incorrect.';
+      }
+    };
+
+    document.getElementById('unlockPinInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('btnUnlockSubmit').click();
+    });
+
+    document.getElementById('btnVaultLock').onclick = () => {
+      if (!isVaultConfigured()) {
+        document.getElementById('btnCfg').click();
+        return;
+      }
+      if (isVaultUnlocked()) lockVault();
+      else promptUnlockVault();
+    };
+
     function setBackup(text) {
       lastRawBackup = text;
       btnUndoAi.style.display = 'inline-block';
@@ -500,7 +689,11 @@
 
     // Helper unifié d'appel IA (Gemini / Groq / Custom)
     function ensureAiConfigured() {
-      const aiCfg = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
+      if (isVaultConfigured() && !isVaultUnlocked()) {
+        promptUnlockVault();
+        return null;
+      }
+      const aiCfg = getAiConfig();
       if (!aiCfg.key && aiCfg.provider !== 'custom') {
         document.getElementById('btnCfg').click();
         return null;
@@ -606,7 +799,7 @@
     }
 
     function scheduleAutoSync() {
-      const cfg = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
+      const cfg = getGhConfig();
       if (!cfg.repo || !cfg.token) return;
       setSyncState('dirty', 'Modifié');
       clearTimeout(autoSyncTimer);
@@ -757,8 +950,19 @@
       });
     }
 
+    document.querySelectorAll('[data-close-dialog]').forEach((btn) => {
+      btn.onclick = () => document.getElementById(btn.dataset.closeDialog)?.close();
+    });
+
     function renderMarkdownAndMath(el, mdText) {
-      el.innerHTML = window.marked ? marked.parse(mdText) : mdText;
+      const rawHtml = window.marked ? marked.parse(mdText) : escapeHtml(mdText);
+      el.innerHTML = window.DOMPurify
+        ? DOMPurify.sanitize(rawHtml, {
+            USE_PROFILES: { html: true },
+            FORBID_TAGS: ['style', 'form', 'input', 'textarea', 'select', 'button', 'iframe', 'object', 'embed'],
+            FORBID_ATTR: ['style', 'onerror', 'onload', 'onclick', 'onmouseover']
+          })
+        : escapeHtml(mdText);
       if (window.renderMathInElement) {
         renderMathInElement(el, {
           delimiters: [
@@ -1269,7 +1473,7 @@ Règles :
           fullText += `\n--- Page ${p} ---\n${pageStr}`;
         }
 
-        const aiCfg = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
+        const aiCfg = getAiConfig();
         if (aiCfg.key || aiCfg.provider === 'custom') {
           elStatus.textContent = `Synthèse IA du PDF (${maxPages}/${pdf.numPages} pages)...`;
           const rawResp = await callAi(PDF_PROMPT, fullText.slice(0, 28000), { json: true, temperature: 0.2 });
@@ -1331,8 +1535,8 @@ Règles :
       e.target.value = '';
       if (!file) return;
 
-      const aiCfg = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
-      const ghCfg = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
+      const aiCfg = getAiConfig();
+      const ghCfg = getGhConfig();
       const btn = document.getElementById('btnPhoto');
       btn.disabled = true;
       btn.textContent = 'Lecture note...';
@@ -1351,10 +1555,13 @@ Règles :
         let extracted = '';
         if (aiCfg.provider === 'gemini' || !aiCfg.provider) {
           const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(aiCfg.key)}`,
+            'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
             {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': (aiCfg.key || '').trim()
+              },
               body: JSON.stringify({
                 contents: [{
                   parts: [
@@ -1442,9 +1649,9 @@ Règles :
     const elInterim = document.getElementById('interim');
 
     function getGroqWhisperKey() {
-      const wKey = localStorage.getItem('rn_whisper_key') || '';
+      const wKey = getWhisperKey();
       if (wKey.trim()) return wKey.trim();
-      const aiCfg = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
+      const aiCfg = getAiConfig();
       return aiCfg.provider === 'groq' && aiCfg.key ? aiCfg.key.trim() : '';
     }
 
@@ -1486,7 +1693,7 @@ Règles :
                 const blob = new Blob(audioChunks, { type: actualMime });
                 if (blob.size < 1000) throw new Error('Audio vide ou micro muet');
 
-                const ghCfg = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
+                const ghCfg = getGhConfig();
                 let audioRefNote = '';
                 if (ghCfg.saveAudio && ghCfg.repo && ghCfg.token) {
                   const audioPath = `audio/${new Date().toISOString().replace(/[:.]/g, '-')}.${ext}`;
@@ -1810,8 +2017,12 @@ ${bodyTex}
     };
 
     document.getElementById('btnCfg').onclick = () => {
-      const ghCfg = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
-      const aiCfg = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
+      if (isVaultConfigured() && !isVaultUnlocked()) {
+        promptUnlockVault(() => document.getElementById('btnCfg').click());
+        return;
+      }
+      const ghCfg = getGhConfig();
+      const aiCfg = getAiConfig();
       document.getElementById('ghRepo').value = ghCfg.repo || '';
       document.getElementById('ghToken').value = ghCfg.token || '';
       document.getElementById('ghSaveAudio').checked = !!ghCfg.saveAudio;
@@ -1819,27 +2030,65 @@ ${bodyTex}
       elAiProvider.value = aiCfg.provider || 'gemini';
       document.getElementById('aiKey').value = aiCfg.key || '';
       document.getElementById('aiUrl').value = aiCfg.url || '';
-      document.getElementById('whisperKey').value = localStorage.getItem('rn_whisper_key') || '';
+      document.getElementById('whisperKey').value = getWhisperKey();
+      document.getElementById('vaultPinInput').value = '';
+      const hasVault = isVaultConfigured();
+      document.getElementById('vaultBadge').textContent = hasVault ? 'Chiffré (AES-GCM)' : 'Non chiffré';
+      document.getElementById('vaultBadge').style.color = hasVault ? 'var(--ok)' : 'var(--muted)';
+      document.getElementById('btnRemoveVault').style.display = hasVault ? 'inline-block' : 'none';
       document.getElementById('qrBox').classList.remove('show');
       toggleCustomUrl();
       document.getElementById('cfgModal').showModal();
     };
 
-    document.getElementById('btnSaveCfg').onclick = () => {
-      localStorage.setItem('rn_gh_cfg', JSON.stringify({
-        repo: document.getElementById('ghRepo').value.trim(),
-        token: document.getElementById('ghToken').value.trim(),
-        saveAudio: document.getElementById('ghSaveAudio').checked,
-        saveImages: document.getElementById('ghSaveImages').checked
-      }));
-      localStorage.setItem('rn_ai_cfg', JSON.stringify({
-        provider: elAiProvider.value,
-        key: document.getElementById('aiKey').value.trim(),
-        url: document.getElementById('aiUrl').value.trim()
-      }));
-      localStorage.setItem('rn_whisper_key', document.getElementById('whisperKey').value.trim());
+    document.getElementById('btnRemoveVault').onclick = () => {
+      if (!confirm('Désactiver le chiffrement PIN et repasser les clés en clair dans localStorage ?')) return;
+      const ghCfg = getGhConfig();
+      const aiCfg = getAiConfig();
+      const wKey = getWhisperKey();
+      localStorage.removeItem(VAULT_STORAGE_KEY);
+      sessionStorage.removeItem(VAULT_SESSION_KEY);
+      localStorage.setItem('rn_gh_cfg', JSON.stringify(ghCfg));
+      localStorage.setItem('rn_ai_cfg', JSON.stringify(aiCfg));
+      localStorage.setItem('rn_whisper_key', wKey);
+      updateVaultUi();
+      document.getElementById('vaultBadge').textContent = 'Non chiffré';
+      document.getElementById('vaultBadge').style.color = 'var(--muted)';
+      document.getElementById('btnRemoveVault').style.display = 'none';
+      elStatus.textContent = 'Chiffrement PIN désactivé.';
+    };
+
+    document.getElementById('btnSaveCfg').onclick = async () => {
+      const repo = document.getElementById('ghRepo').value.trim();
+      const token = document.getElementById('ghToken').value.trim();
+      const saveAudio = document.getElementById('ghSaveAudio').checked;
+      const saveImages = document.getElementById('ghSaveImages').checked;
+      const provider = elAiProvider.value;
+      const aiKey = document.getElementById('aiKey').value.trim();
+      const url = document.getElementById('aiUrl').value.trim();
+      const whisperKey = document.getElementById('whisperKey').value.trim();
+      const newPin = document.getElementById('vaultPinInput').value.trim();
+
+      if (newPin) {
+        await encryptSecretsWithPin(newPin, { ghToken: token, aiKey, whisperKey });
+        localStorage.setItem('rn_gh_cfg', JSON.stringify({ repo, saveAudio, saveImages }));
+        localStorage.setItem('rn_ai_cfg', JSON.stringify({ provider, url }));
+        localStorage.removeItem('rn_whisper_key');
+        elStatus.textContent = 'Configuration enregistrée et chiffrée (AES-GCM).';
+      } else if (isVaultConfigured() && isVaultUnlocked()) {
+        sessionStorage.setItem(VAULT_SESSION_KEY, JSON.stringify({ ghToken: token, aiKey, whisperKey }));
+        localStorage.setItem('rn_gh_cfg', JSON.stringify({ repo, saveAudio, saveImages }));
+        localStorage.setItem('rn_ai_cfg', JSON.stringify({ provider, url }));
+        localStorage.removeItem('rn_whisper_key');
+        elStatus.textContent = 'Configuration mise à jour (saisis un nouveau PIN pour re-chiffrer sur disque).';
+      } else {
+        localStorage.setItem('rn_gh_cfg', JSON.stringify({ repo, token, saveAudio, saveImages }));
+        localStorage.setItem('rn_ai_cfg', JSON.stringify({ provider, key: aiKey, url }));
+        localStorage.setItem('rn_whisper_key', whisperKey);
+        elStatus.textContent = 'Configuration enregistrée.';
+      }
+      updateVaultUi();
       document.getElementById('cfgModal').close();
-      elStatus.textContent = 'Configuration enregistrée.';
       scheduleAutoSync();
     };
 
@@ -1891,10 +2140,15 @@ ${bodyTex}
     }
 
     async function syncGitHub(silent = false, forcePushAll = false) {
-      const cfg = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
+      const cfg = getGhConfig();
       const repo = normalizeRepo(cfg.repo);
       const token = (cfg.token || '').trim();
 
+      if (isVaultConfigured() && !isVaultUnlocked()) {
+        setSyncState('dirty', 'Verrouillé');
+        if (!silent) promptUnlockVault(() => syncGitHub(false, forcePushAll));
+        return;
+      }
       if (!repo || !token) {
         if (!silent) document.getElementById('btnCfg').click();
         return;
@@ -2109,7 +2363,13 @@ ${bodyTex}
       if (importedViaQr) {
         elStatus.textContent = 'Configuration importée via QR Code !';
       }
-      syncGitHub(true);
+      updateVaultUi();
+      if (isVaultConfigured() && !isVaultUnlocked()) {
+        setSyncState('dirty', 'Verrouillé');
+        promptUnlockVault(() => syncGitHub(true));
+      } else {
+        syncGitHub(true);
+      }
     })();
   </script>
 </body>
