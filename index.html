@@ -14,14 +14,16 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <style>
-    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --danger: #ef4444; --ok: #10b981; }
+    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --ai: #a855f7; --danger: #ef4444; --ok: #10b981; }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding: env(safe-area-inset-top) 14px env(safe-area-inset-bottom); }
     header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #334155; }
     h1 { font-size: 1.1rem; margin: 0; }
-    .btn-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    .btn-group { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     button { background: var(--card); color: var(--text); border: 1px solid #334155; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; font-weight: 600; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
     button.primary { background: var(--accent); color: #0f172a; border: none; }
+    button.ai { background: var(--ai); color: #ffffff; border: none; }
     button.recording { background: var(--danger); color: white; border: none; animation: pulse 1.2s infinite; }
     @keyframes pulse { 50% { opacity: 0.65; } }
     .layout { display: grid; grid-template-columns: 260px 1fr; gap: 14px; margin-top: 14px; height: calc(100vh - 85px); }
@@ -31,13 +33,15 @@
     .note-item.active { background: #334155; }
     .note-item small { color: var(--muted); display: block; margin-top: 4px; }
     .editor { background: var(--card); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-    input, textarea { width: 100%; background: var(--bg); color: var(--text); border: 1px solid #334155; border-radius: 8px; padding: 10px; font-size: 0.95rem; }
+    input, textarea, select { width: 100%; background: var(--bg); color: var(--text); border: 1px solid #334155; border-radius: 8px; padding: 10px; font-size: 0.95rem; }
     textarea { flex: 1; min-height: 280px; resize: vertical; line-height: 1.5; font-family: ui-monospace, monospace; }
     #preview { flex: 1; min-height: 280px; background: var(--bg); border-radius: 8px; padding: 14px; overflow-y: auto; display: none; line-height: 1.6; }
     #interim { color: var(--accent); font-style: italic; font-size: 0.85rem; min-height: 1.2em; }
     .status { font-size: 0.8rem; color: var(--muted); }
-    dialog { background: var(--card); color: var(--text); border: 1px solid #475569; border-radius: 12px; padding: 18px; max-width: 420px; width: 92%; }
+    dialog { background: var(--card); color: var(--text); border: 1px solid #475569; border-radius: 12px; padding: 18px; max-width: 450px; width: 92%; max-height: 90vh; overflow-y: auto; }
     dialog::backdrop { background: rgba(0,0,0,0.65); }
+    .cfg-section { border-top: 1px solid #334155; padding-top: 12px; margin-top: 12px; }
+    label { font-size: 0.82rem; color: var(--muted); display: block; margin-top: 8px; }
   </style>
 </head>
 <body>
@@ -46,6 +50,8 @@
     <div class="btn-group">
       <button id="btnNew">+ Note</button>
       <button id="btnMic" class="primary">Dicter</button>
+      <button id="btnAiFormat" class="ai" title="Nettoyer, structurer en Markdown et extraire le LaTeX">Structurer (IA)</button>
+      <button id="btnUndoAi" style="display:none;" title="Restaurer le texte brut avant IA">Annuler IA</button>
       <button id="btnPreview">Aperçu</button>
       <button id="btnSync">Sync GitHub</button>
       <button id="btnCfg">Config</button>
@@ -65,7 +71,7 @@
       <div id="interim"></div>
       <textarea id="noteBody" placeholder="Écris ou dicte tes idées ici (Markdown + $LaTeX$ supportés)..."></textarea>
       <div id="preview"></div>
-      <div style="display:flex; justify-content:space-between; align-items:center;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
         <span class="status" id="status">Prêt (sauvegarde locale auto)</span>
         <div class="btn-group">
           <button id="btnExport">Exporter .md</button>
@@ -76,13 +82,31 @@
   </div>
 
   <dialog id="cfgModal">
-    <h3 style="margin-top:0;">Synchronisation GitHub (Optionnel)</h3>
-    <p style="font-size:0.85rem; color:var(--muted);">Permet de pousser/tirer tes notes au format <code>.md</code> sur un dépôt privé GitHub.</p>
-    <label style="font-size:0.85rem;">Dépôt (ex: <code>ton-user/mes-notes-prive</code>)</label>
-    <input id="ghRepo" placeholder="utilisateur/depot" style="margin:6px 0 12px;" />
-    <label style="font-size:0.85rem;">GitHub Personal Access Token (Fine-grained, Contents R/W)</label>
-    <input id="ghToken" type="password" placeholder="github_pat_..." style="margin:6px 0 14px;" />
-    <div class="btn-group" style="justify-content:flex-end;">
+    <h3 style="margin:0 0 8px;">Configuration</h3>
+
+    <div>
+      <strong style="font-size:0.9rem; color:var(--accent);">1. Synchronisation GitHub</strong>
+      <label>Dépôt privé (ex: <code>ton-user/mes-notes-prive</code>)</label>
+      <input id="ghRepo" placeholder="utilisateur/depot" />
+      <label>GitHub Personal Access Token (Contents R/W)</label>
+      <input id="ghToken" type="password" placeholder="github_pat_..." />
+    </div>
+
+    <div class="cfg-section">
+      <strong style="font-size:0.9rem; color:var(--ai);">2. Structuration IA &amp; LaTeX</strong>
+      <label>Fournisseur API</label>
+      <select id="aiProvider">
+        <option value="gemini">Google Gemini (clé gratuite AI Studio)</option>
+        <option value="groq">Groq (Llama 3.3 70B rapide)</option>
+        <option value="custom">Endpoint personnalisé (Worker / Ollama)</option>
+      </select>
+      <label>Clé API IA (stockée uniquement sur cet appareil)</label>
+      <input id="aiKey" type="password" placeholder="AIza... ou gsk_..." />
+      <label id="aiUrlLabel" style="display:none;">URL Endpoint (format OpenAI /chat/completions)</label>
+      <input id="aiUrl" style="display:none;" placeholder="https://mon-worker.workers.dev/v1/chat/completions" />
+    </div>
+
+    <div class="btn-group" style="justify-content:flex-end; margin-top:16px;">
       <button onclick="document.getElementById('cfgModal').close()">Fermer</button>
       <button id="btnSaveCfg" class="primary">Enregistrer</button>
     </div>
@@ -110,16 +134,18 @@
       }
     };
 
-    // Gestion des notes en localStorage
+    // Gestion des notes
     let notes = JSON.parse(localStorage.getItem('rn_notes') || '[]');
     let currentId = notes[0]?.id || null;
     let isPreview = false;
+    let lastRawBackup = null;
 
     const elTitle = document.getElementById('noteTitle');
     const elTags = document.getElementById('noteTags');
     const elBody = document.getElementById('noteBody');
     const elPreview = document.getElementById('preview');
     const elStatus = document.getElementById('status');
+    const btnUndoAi = document.getElementById('btnUndoAi');
 
     function slugify(str) {
       return (str || 'note').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -137,6 +163,8 @@
       const note = { id, title: 'Nouvelle note', tags: '', content: '', updatedAt: new Date().toISOString(), filename: `${dateStr}-note-${id.slice(-4)}.md` };
       notes.unshift(note);
       currentId = id;
+      lastRawBackup = null;
+      btnUndoAi.style.display = 'none';
       saveLocal();
       loadNote(id);
     }
@@ -148,6 +176,8 @@
       elTitle.value = n.title;
       elTags.value = n.tags || '';
       elBody.value = n.content;
+      lastRawBackup = null;
+      btnUndoAi.style.display = 'none';
       if (isPreview) renderPreview();
       renderList();
     }
@@ -188,7 +218,12 @@
     function renderPreview() {
       elPreview.innerHTML = window.marked ? marked.parse(elBody.value) : elBody.value;
       if (window.renderMathInElement) {
-        renderMathInElement(elPreview, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }] });
+        renderMathInElement(elPreview, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false }
+          ]
+        });
       }
     }
 
@@ -198,6 +233,105 @@
       elPreview.style.display = isPreview ? 'block' : 'none';
       document.getElementById('btnPreview').textContent = isPreview ? 'Éditer' : 'Aperçu';
       if (isPreview) renderPreview();
+    };
+
+    // Structuration IA + extraction LaTeX
+    const SYSTEM_PROMPT = `Tu es un assistant scientifique spécialisé en physique, astrophysique et mathématiques appliquées.
+Ta tâche est de transformer une note brute dictée à l'oral en une note de recherche propre, rigoureuse et bien structurée en Markdown.
+Règles strictes :
+1. Supprime les tics de langage ("euh", "du coup", "en fait", "voilà"), hésitations et répétitions sans perdre aucune information scientifique.
+2. Structure le texte avec des titres Markdown (##, ###), des listes à puces et du gras sur les concepts clés.
+3. Convertis toutes les expressions mathématiques, symboles grecs, opérateurs différentiels/vectoriels et équations dictées en syntaxe LaTeX valide : utilise $...$ pour les variables/formules dans le texte et $$...$$ pour les équations isolées.
+4. N'invente aucun résultat ni commentaire : retourne uniquement le contenu Markdown final prêt à être enregistré.`;
+
+    document.getElementById('btnAiFormat').onclick = async () => {
+      const aiCfg = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
+      if (!aiCfg.key && aiCfg.provider !== 'custom') {
+        document.getElementById('btnCfg').click();
+        return;
+      }
+      const rawText = elBody.value.trim();
+      if (!rawText) {
+        elStatus.textContent = 'Écris ou dicte du texte avant de structurer.';
+        return;
+      }
+
+      const btn = document.getElementById('btnAiFormat');
+      btn.disabled = true;
+      btn.textContent = 'Structuration...';
+      elStatus.textContent = 'Nettoyage et extraction LaTeX en cours...';
+
+      try {
+        let formatted = '';
+        if (aiCfg.provider === 'gemini' || !aiCfg.provider) {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(aiCfg.key)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+                contents: [{ parts: [{ text: rawText }] }],
+                generationConfig: { temperature: 0.2 }
+              })
+            }
+          );
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error?.message || 'Erreur API Gemini');
+          formatted = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        } else {
+          const endpoint = aiCfg.provider === 'groq'
+            ? 'https://api.groq.com/openai/v1/chat/completions'
+            : aiCfg.url;
+          const model = aiCfg.provider === 'groq' ? 'llama-3.3-70b-versatile' : 'default';
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(aiCfg.key ? { Authorization: `Bearer ${aiCfg.key}` } : {})
+            },
+            body: JSON.stringify({
+              model,
+              temperature: 0.2,
+              messages: [
+                { role: 'system', content: SYSTEM_PROMPT },
+                { role: 'user', content: rawText }
+              ]
+            })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error?.message || 'Erreur API');
+          formatted = data.choices?.[0]?.message?.content || '';
+        }
+
+        if (!formatted.trim()) throw new Error('Réponse vide du modèle');
+
+        lastRawBackup = elBody.value;
+        elBody.value = formatted.trim();
+        updateCurrent();
+        btnUndoAi.style.display = 'inline-block';
+
+        // Bascule automatiquement sur l'aperçu pour visualiser le rendu LaTeX
+        if (!isPreview) document.getElementById('btnPreview').click();
+        else renderPreview();
+
+        elStatus.textContent = 'Note structurée avec LaTeX !';
+      } catch (err) {
+        elStatus.textContent = 'Erreur IA : ' + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Structurer (IA)';
+      }
+    };
+
+    btnUndoAi.onclick = () => {
+      if (lastRawBackup === null) return;
+      elBody.value = lastRawBackup;
+      lastRawBackup = null;
+      btnUndoAi.style.display = 'none';
+      updateCurrent();
+      if (isPreview) renderPreview();
+      elStatus.textContent = 'Texte brut restauré.';
     };
 
     // Dictée vocale continue (fr-FR)
@@ -239,6 +373,7 @@
         alert("Utilise le bouton micro du clavier de ton téléphone pour dicter directement dans la zone de texte.");
         return;
       }
+      if (isPreview) document.getElementById('btnPreview').click();
       isRecording = !isRecording;
       if (isRecording) {
         rec.start();
@@ -252,7 +387,7 @@
       }
     };
 
-    // Export .md direct
+    // Export .md
     document.getElementById('btnExport').onclick = () => {
       const n = notes.find((x) => x.id === currentId);
       if (!n) return;
@@ -273,14 +408,24 @@
       else { elTitle.value = ''; elTags.value = ''; elBody.value = ''; }
     };
 
-    // Synchronisation GitHub REST API (UTF-8 safe)
-    const toB64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
-    const fromB64 = (b) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
+    // Config Modal
+    const elAiProvider = document.getElementById('aiProvider');
+    const toggleCustomUrl = () => {
+      const show = elAiProvider.value === 'custom';
+      document.getElementById('aiUrlLabel').style.display = show ? 'block' : 'none';
+      document.getElementById('aiUrl').style.display = show ? 'block' : 'none';
+    };
+    elAiProvider.addEventListener('change', toggleCustomUrl);
 
     document.getElementById('btnCfg').onclick = () => {
-      const cfg = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
-      document.getElementById('ghRepo').value = cfg.repo || '';
-      document.getElementById('ghToken').value = cfg.token || '';
+      const ghCfg = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
+      const aiCfg = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
+      document.getElementById('ghRepo').value = ghCfg.repo || '';
+      document.getElementById('ghToken').value = ghCfg.token || '';
+      elAiProvider.value = aiCfg.provider || 'gemini';
+      document.getElementById('aiKey').value = aiCfg.key || '';
+      document.getElementById('aiUrl').value = aiCfg.url || '';
+      toggleCustomUrl();
       document.getElementById('cfgModal').showModal();
     };
 
@@ -289,9 +434,18 @@
         repo: document.getElementById('ghRepo').value.trim(),
         token: document.getElementById('ghToken').value.trim()
       }));
+      localStorage.setItem('rn_ai_cfg', JSON.stringify({
+        provider: elAiProvider.value,
+        key: document.getElementById('aiKey').value.trim(),
+        url: document.getElementById('aiUrl').value.trim()
+      }));
       document.getElementById('cfgModal').close();
-      elStatus.textContent = 'Configuration GitHub enregistrée.';
+      elStatus.textContent = 'Configuration enregistrée.';
     };
+
+    // Synchronisation GitHub REST API
+    const toB64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+    const fromB64 = (b) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
 
     document.getElementById('btnSync').onclick = async () => {
       const cfg = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
@@ -300,7 +454,6 @@
       const headers = { Authorization: `Bearer ${cfg.token}`, Accept: 'application/vnd.github+json' };
 
       try {
-        // 1. Pousser la note courante
         const n = notes.find((x) => x.id === currentId);
         if (n) {
           const path = `notes/${n.filename}`;
@@ -316,7 +469,6 @@
           });
         }
 
-        // 2. Récupérer les notes distantes
         const listRes = await fetch(`https://api.github.com/repos/${cfg.repo}/contents/notes`, { headers });
         if (listRes.ok) {
           const files = await listRes.json();

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'notes-recherche-v1';
+const CACHE_NAME = 'notes-recherche-v2';
 const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png'];
 
 self.addEventListener('install', (e) => {
