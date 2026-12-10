@@ -14,96 +14,148 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <style>
-    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --ai: #a855f7; --danger: #ef4444; --ok: #10b981; }
+    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --ai: #a855f7; --danger: #ef4444; --ok: #10b981; --warn: #f59e0b; }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding: env(safe-area-inset-top) 14px env(safe-area-inset-bottom); }
     header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #334155; }
+    .brand { display: flex; align-items: center; gap: 10px; }
     h1 { font-size: 1.1rem; margin: 0; }
+    .sync-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; padding: 4px 9px; border-radius: 999px; background: var(--card); border: 1px solid #334155; color: var(--muted); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.ok { background: var(--ok); }
+    .dot.dirty { background: var(--warn); }
+    .dot.busy { background: var(--accent); animation: pulse 1s infinite; }
+    .dot.err { background: var(--danger); }
     .btn-group { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-    button { background: var(--card); color: var(--text); border: 1px solid #334155; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; font-weight: 600; }
+    button { background: var(--card); color: var(--text); border: 1px solid #334155; padding: 7px 11px; border-radius: 8px; cursor: pointer; font-size: 0.83rem; font-weight: 600; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     button.primary { background: var(--accent); color: #0f172a; border: none; }
     button.ai { background: var(--ai); color: #ffffff; border: none; }
     button.recording { background: var(--danger); color: white; border: none; animation: pulse 1.2s infinite; }
-    @keyframes pulse { 50% { opacity: 0.65; } }
-    .layout { display: grid; grid-template-columns: 260px 1fr; gap: 14px; margin-top: 14px; height: calc(100vh - 85px); }
+    @keyframes pulse { 50% { opacity: 0.55; } }
+    .layout { display: grid; grid-template-columns: 260px 1fr; gap: 14px; margin-top: 14px; height: calc(100vh - 88px); }
     @media (max-width: 768px) { .layout { grid-template-columns: 1fr; height: auto; } }
-    .sidebar { background: var(--card); border-radius: 12px; padding: 10px; overflow-y: auto; max-height: 80vh; }
+    .sidebar { background: var(--card); border-radius: 12px; padding: 10px; overflow-y: auto; max-height: 82vh; }
     .note-item { padding: 10px; border-radius: 8px; cursor: pointer; border-bottom: 1px solid #334155; }
     .note-item.active { background: #334155; }
     .note-item small { color: var(--muted); display: block; margin-top: 4px; }
-    .editor { background: var(--card); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-    input, textarea, select { width: 100%; background: var(--bg); color: var(--text); border: 1px solid #334155; border-radius: 8px; padding: 10px; font-size: 0.95rem; }
-    textarea { flex: 1; min-height: 280px; resize: vertical; line-height: 1.5; font-family: ui-monospace, monospace; }
-    #preview { flex: 1; min-height: 280px; background: var(--bg); border-radius: 8px; padding: 14px; overflow-y: auto; display: none; line-height: 1.6; }
-    #interim { color: var(--accent); font-style: italic; font-size: 0.85rem; min-height: 1.2em; }
+    .editor { background: var(--card); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+    .meta-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    @media (max-width: 600px) { .meta-row { grid-template-columns: 1fr; } }
+    input, textarea, select { width: 100%; background: var(--bg); color: var(--text); border: 1px solid #334155; border-radius: 8px; padding: 9px 10px; font-size: 0.92rem; }
+    textarea { flex: 1; min-height: 270px; resize: vertical; line-height: 1.5; font-family: ui-monospace, monospace; }
+    #preview { flex: 1; min-height: 270px; background: var(--bg); border-radius: 8px; padding: 14px; overflow-y: auto; display: none; line-height: 1.65; }
+    #preview pre { background: #1e293b; padding: 10px; border-radius: 6px; overflow-x: auto; }
+    .wikilink { color: var(--accent); text-decoration: none; border-bottom: 1px dashed var(--accent); font-weight: 600; cursor: pointer; }
+    .wikilink.missing { color: var(--warn); border-bottom-color: var(--warn); }
+    .backlinks { font-size: 0.8rem; color: var(--muted); border-top: 1px solid #334155; padding-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .backlink-chip { background: var(--bg); border: 1px solid #334155; color: var(--accent); padding: 3px 8px; border-radius: 6px; cursor: pointer; font-size: 0.78rem; }
+    #interim { color: var(--accent); font-style: italic; font-size: 0.84rem; min-height: 1.1em; }
     .status { font-size: 0.8rem; color: var(--muted); }
-    dialog { background: var(--card); color: var(--text); border: 1px solid #475569; border-radius: 12px; padding: 18px; max-width: 450px; width: 92%; max-height: 90vh; overflow-y: auto; }
+    dialog { background: var(--card); color: var(--text); border: 1px solid #475569; border-radius: 12px; padding: 18px; max-width: 470px; width: 92%; max-height: 90vh; overflow-y: auto; }
     dialog::backdrop { background: rgba(0,0,0,0.65); }
     .cfg-section { border-top: 1px solid #334155; padding-top: 12px; margin-top: 12px; }
     label { font-size: 0.82rem; color: var(--muted); display: block; margin-top: 8px; }
+    .chk-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 0.84rem; color: var(--text); }
+    .chk-row input { width: auto; }
   </style>
 </head>
 <body>
   <header>
-    <h1>Notes de Recherche</h1>
+    <div class="brand">
+      <h1>Notes de Recherche</h1>
+      <span class="sync-pill" id="syncPill" title="État de synchronisation GitHub">
+        <span class="dot" id="syncDot"></span>
+        <span id="syncText">Local</span>
+      </span>
+    </div>
     <div class="btn-group">
       <button id="btnNew">+ Note</button>
+      <button id="btnRef">+ arXiv / DOI</button>
       <button id="btnMic" class="primary">Dicter</button>
-      <button id="btnAiFormat" class="ai" title="Nettoyer, structurer en Markdown et extraire le LaTeX">Structurer (IA)</button>
-      <button id="btnUndoAi" style="display:none;" title="Restaurer le texte brut avant IA">Annuler IA</button>
+      <button id="btnPhoto" title="Extraire le LaTeX depuis une photo de tableau ou brouillon">Photo &rarr; LaTeX</button>
+      <input id="photoInput" type="file" accept="image/*" capture="environment" hidden />
+      <button id="btnAiFormat" class="ai" title="Nettoyer, titrer, tagger et extraire le LaTeX">Structurer (IA)</button>
+      <button id="btnUndoAi" style="display:none;">Annuler IA</button>
       <button id="btnPreview">Aperçu</button>
-      <button id="btnSync">Sync GitHub</button>
+      <button id="btnSync">Sync</button>
       <button id="btnCfg">Config</button>
-      <button id="btnUpdate" title="Vider le cache et recharger">MàJ / Vider cache</button>
+      <button id="btnUpdate" title="Vider le cache et recharger">MàJ</button>
     </div>
   </header>
 
   <div class="layout">
     <aside class="sidebar">
-      <input id="search" placeholder="Rechercher..." style="margin-bottom:8px;" />
+      <input id="search" placeholder="Rechercher titre, tag, contenu..." style="margin-bottom:8px;" />
       <div id="noteList"></div>
     </aside>
 
     <main class="editor">
-      <input id="noteTitle" placeholder="Titre de la note de recherche..." />
-      <input id="noteTags" placeholder="Tags (ex: mhd, bibliographie, idée)..." />
+      <div class="meta-row">
+        <input id="noteTitle" placeholder="Titre de la note de recherche..." />
+        <input id="noteTags" placeholder="Tags (ex: mhd, bibliographie, idée)..." />
+      </div>
       <div id="interim"></div>
-      <textarea id="noteBody" placeholder="Écris ou dicte tes idées ici (Markdown + $LaTeX$ supportés)..."></textarea>
+      <textarea id="noteBody" placeholder="Écris, dicte, photographie une équation ou lie une note avec [[Titre]]..."></textarea>
       <div id="preview"></div>
+      <div id="backlinksBox" class="backlinks" style="display:none;"></div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-        <span class="status" id="status">Prêt (sauvegarde locale auto)</span>
+        <span class="status" id="status">Prêt</span>
         <div class="btn-group">
-          <button id="btnExport">Exporter .md</button>
+          <button id="btnExportMd">Exporter .md</button>
+          <button id="btnExportTex">Exporter .tex</button>
           <button id="btnDelete" style="color:#f87171;">Supprimer</button>
         </div>
       </div>
     </main>
   </div>
 
+  <!-- Modale Import arXiv / DOI -->
+  <dialog id="refModal">
+    <h3 style="margin:0 0 8px;">Importer un article (arXiv ou DOI)</h3>
+    <p style="font-size:0.83rem; color:var(--muted); margin-top:0;">Crée automatiquement une fiche de lecture avec auteurs, abstract, lien PDF et citation BibTeX.</p>
+    <label>Identifiant ou URL arXiv / DOI</label>
+    <input id="refInput" placeholder="Ex: 2405.12345 ou 10.1051/0004-6361/202348000" />
+    <div class="btn-group" style="justify-content:flex-end; margin-top:14px;">
+      <button onclick="document.getElementById('refModal').close()">Annuler</button>
+      <button id="btnFetchRef" class="primary">Importer</button>
+    </div>
+  </dialog>
+
+  <!-- Modale Configuration -->
   <dialog id="cfgModal">
     <h3 style="margin:0 0 8px;">Configuration</h3>
 
     <div>
-      <strong style="font-size:0.9rem; color:var(--accent);">1. Synchronisation GitHub</strong>
+      <strong style="font-size:0.9rem; color:var(--accent);">1. Synchronisation GitHub (Auto-sync 5s)</strong>
       <label>Dépôt privé (ex: <code>ton-user/mes-notes-prive</code>)</label>
       <input id="ghRepo" placeholder="utilisateur/depot" />
       <label>GitHub Personal Access Token (Contents R/W)</label>
       <input id="ghToken" type="password" placeholder="github_pat_..." />
+      <label class="chk-row">
+        <input id="ghSaveAudio" type="checkbox" />
+        <span>Sauvegarder aussi les enregistrements audio dans <code>audio/</code> sur GitHub</span>
+      </label>
     </div>
 
     <div class="cfg-section">
-      <strong style="font-size:0.9rem; color:var(--ai);">2. Structuration IA &amp; LaTeX</strong>
-      <label>Fournisseur API</label>
+      <strong style="font-size:0.9rem; color:var(--ai);">2. Structuration IA &amp; Photo &rarr; LaTeX</strong>
+      <label>Fournisseur API (Texte + Vision)</label>
       <select id="aiProvider">
-        <option value="gemini">Google Gemini (clé gratuite AI Studio)</option>
-        <option value="groq">Groq (Llama 3.3 70B rapide)</option>
+        <option value="gemini">Google Gemini 2.5 Flash (clé gratuite AI Studio)</option>
+        <option value="groq">Groq (Llama 3.3 + Llama 4 Scout Vision)</option>
         <option value="custom">Endpoint personnalisé (Worker / Ollama)</option>
       </select>
-      <label>Clé API IA (stockée uniquement sur cet appareil)</label>
+      <label>Clé API IA</label>
       <input id="aiKey" type="password" placeholder="AIza... ou gsk_..." />
-      <label id="aiUrlLabel" style="display:none;">URL Endpoint (format OpenAI /chat/completions)</label>
+      <label id="aiUrlLabel" style="display:none;">URL Endpoint (/v1/chat/completions)</label>
       <input id="aiUrl" style="display:none;" placeholder="https://mon-worker.workers.dev/v1/chat/completions" />
+    </div>
+
+    <div class="cfg-section">
+      <strong style="font-size:0.9rem; color:var(--ok);">3. Dictée vocale haute précision (Whisper)</strong>
+      <label>Clé API Groq pour Whisper (<code>whisper-large-v3-turbo</code>)</label>
+      <input id="whisperKey" type="password" placeholder="gsk_... (laisser vide = réutilise clé Groq ou micro navigateur)" />
     </div>
 
     <div class="btn-group" style="justify-content:flex-end; margin-top:16px;">
@@ -134,11 +186,50 @@
       }
     };
 
-    // Gestion des notes
+    // IndexedDB minimaliste pour la file d'attente audio GitHub
+    function openAudioDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open('rn_audio_db', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('files', { keyPath: 'filename' });
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    async function queueAudioFile(filename, base64Data) {
+      const db = await openAudioDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('files', 'readwrite');
+        tx.objectStore('files').put({ filename, base64Data });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+    async function getQueuedAudioFiles() {
+      const db = await openAudioDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('files', 'readonly');
+        const req = tx.objectStore('files').getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    async function deleteQueuedAudioFile(filename) {
+      const db = await openAudioDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('files', 'readwrite');
+        tx.objectStore('files').delete(filename);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    // État principal
     let notes = JSON.parse(localStorage.getItem('rn_notes') || '[]');
     let currentId = notes[0]?.id || null;
     let isPreview = false;
     let lastRawBackup = null;
+    let autoSyncTimer = null;
+    let isSyncing = false;
 
     const elTitle = document.getElementById('noteTitle');
     const elTags = document.getElementById('noteTags');
@@ -146,6 +237,12 @@
     const elPreview = document.getElementById('preview');
     const elStatus = document.getElementById('status');
     const btnUndoAi = document.getElementById('btnUndoAi');
+
+    function setSyncState(state, text) {
+      const dot = document.getElementById('syncDot');
+      dot.className = 'dot ' + (state || '');
+      document.getElementById('syncText').textContent = text;
+    }
 
     function slugify(str) {
       return (str || 'note').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -155,18 +252,39 @@
     function saveLocal() {
       localStorage.setItem('rn_notes', JSON.stringify(notes));
       renderList();
+      renderBacklinks();
     }
 
-    function createNote() {
+    function scheduleAutoSync() {
+      const cfg = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
+      if (!cfg.repo || !cfg.token) return;
+      setSyncState('dirty', 'Modifié');
+      clearTimeout(autoSyncTimer);
+      autoSyncTimer = setTimeout(() => { syncGitHub(true); }, 5000);
+    }
+
+    function createNote(preset = {}) {
       const id = String(Date.now());
       const dateStr = new Date().toISOString().slice(0, 10);
-      const note = { id, title: 'Nouvelle note', tags: '', content: '', updatedAt: new Date().toISOString(), filename: `${dateStr}-note-${id.slice(-4)}.md` };
+      const title = preset.title || 'Nouvelle note';
+      const note = {
+        id,
+        title,
+        tags: preset.tags || '',
+        content: preset.content || '',
+        updatedAt: new Date().toISOString(),
+        filename: `${dateStr}-${slugify(title)}-${id.slice(-4)}.md`,
+        remoteSha: null,
+        dirty: true
+      };
       notes.unshift(note);
       currentId = id;
       lastRawBackup = null;
       btnUndoAi.style.display = 'none';
       saveLocal();
       loadNote(id);
+      scheduleAutoSync();
+      return note;
     }
 
     function loadNote(id) {
@@ -180,6 +298,7 @@
       btnUndoAi.style.display = 'none';
       if (isPreview) renderPreview();
       renderList();
+      renderBacklinks();
     }
 
     function updateCurrent() {
@@ -190,10 +309,12 @@
       n.tags = elTags.value;
       n.content = elBody.value;
       n.updatedAt = new Date().toISOString();
+      n.dirty = true;
       const datePrefix = n.filename.slice(0, 10);
       n.filename = `${datePrefix}-${slugify(n.title)}-${n.id.slice(-4)}.md`;
       saveLocal();
       elStatus.textContent = 'Sauvegardé localement à ' + new Date().toLocaleTimeString();
+      scheduleAutoSync();
     }
 
     [elTitle, elTags, elBody].forEach((el) => el.addEventListener('input', updateCurrent));
@@ -207,14 +328,76 @@
         .forEach((n) => {
           const div = document.createElement('div');
           div.className = 'note-item' + (n.id === currentId ? ' active' : '');
-          div.innerHTML = `<strong>${n.title || 'Sans titre'}</strong><small>${n.updatedAt.slice(0, 10)} ${n.tags ? '• ' + n.tags : ''}</small>`;
+          div.innerHTML = `<strong>${escapeHtml(n.title || 'Sans titre')}</strong><small>${n.updatedAt.slice(0, 10)}${n.tags ? ' • ' + escapeHtml(n.tags) : ''}${n.dirty ? ' • ●' : ''}</small>`;
           div.onclick = () => loadNote(n.id);
           container.appendChild(div);
         });
     }
     document.getElementById('search').addEventListener('input', renderList);
 
-    // Aperçu Markdown + LaTeX
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    // Rétroliens (Backlinks)
+    function renderBacklinks() {
+      const box = document.getElementById('backlinksBox');
+      const cur = notes.find((x) => x.id === currentId);
+      if (!cur || !cur.title.trim()) { box.style.display = 'none'; return; }
+      const targetLower = cur.title.trim().toLowerCase();
+      const linking = notes.filter((n) => {
+        if (n.id === cur.id) return false;
+        const matches = [...n.content.matchAll(/\[\[([^\]]+)\]\]/g)];
+        return matches.some((m) => m[1].trim().toLowerCase() === targetLower);
+      });
+      if (linking.length === 0) { box.style.display = 'none'; return; }
+      box.style.display = 'flex';
+      box.innerHTML = '<span>Rétroliens :</span>';
+      linking.forEach((n) => {
+        const chip = document.createElement('span');
+        chip.className = 'backlink-chip';
+        chip.textContent = n.title;
+        chip.onclick = () => loadNote(n.id);
+        box.appendChild(chip);
+      });
+    }
+
+    // Aperçu Markdown + KaTeX + Wikilinks [[...]]
+    function enhanceWikilinks(rootEl) {
+      const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT);
+      const textNodes = [];
+      let node;
+      while ((node = walker.nextNode())) {
+        const p = node.parentElement;
+        if (!p || p.closest('.katex, code, pre, a')) continue;
+        if (/\[\[([^\]]+)\]\]/.test(node.nodeValue)) textNodes.push(node);
+      }
+      textNodes.forEach((tn) => {
+        const frag = document.createDocumentFragment();
+        const parts = tn.nodeValue.split(/(\[\[[^\]]+\]\])/g);
+        parts.forEach((part) => {
+          const m = part.match(/^\[\[([^\]]+)\]\]$/);
+          if (!m) {
+            frag.appendChild(document.createTextNode(part));
+          } else {
+            const label = m[1].trim();
+            const target = notes.find((n) => n.title.trim().toLowerCase() === label.toLowerCase());
+            const a = document.createElement('a');
+            a.className = 'wikilink' + (target ? '' : ' missing');
+            a.textContent = `[[${label}]]`;
+            a.title = target ? `Ouvrir "${target.title}"` : `Créer la note "${label}"`;
+            a.onclick = (e) => {
+              e.preventDefault();
+              if (target) loadNote(target.id);
+              else if (confirm(`Créer la note "${label}" ?`)) createNote({ title: label });
+            };
+            frag.appendChild(a);
+          }
+        });
+        tn.parentNode.replaceChild(frag, tn);
+      });
+    }
+
     function renderPreview() {
       elPreview.innerHTML = window.marked ? marked.parse(elBody.value) : elBody.value;
       if (window.renderMathInElement) {
@@ -225,6 +408,7 @@
           ]
         });
       }
+      enhanceWikilinks(elPreview);
     }
 
     document.getElementById('btnPreview').onclick = () => {
@@ -235,14 +419,15 @@
       if (isPreview) renderPreview();
     };
 
-    // Structuration IA + extraction LaTeX
+    // Structuration IA + Auto-titre + Auto-tags + LaTeX
     const SYSTEM_PROMPT = `Tu es un assistant scientifique spécialisé en physique, astrophysique et mathématiques appliquées.
-Ta tâche est de transformer une note brute dictée à l'oral en une note de recherche propre, rigoureuse et bien structurée en Markdown.
-Règles strictes :
+Transforme la note brute dictée à l'oral en une note de recherche structurée en Markdown.
+Règles :
 1. Supprime les tics de langage ("euh", "du coup", "en fait", "voilà"), hésitations et répétitions sans perdre aucune information scientifique.
-2. Structure le texte avec des titres Markdown (##, ###), des listes à puces et du gras sur les concepts clés.
-3. Convertis toutes les expressions mathématiques, symboles grecs, opérateurs différentiels/vectoriels et équations dictées en syntaxe LaTeX valide : utilise $...$ pour les variables/formules dans le texte et $$...$$ pour les équations isolées.
-4. N'invente aucun résultat ni commentaire : retourne uniquement le contenu Markdown final prêt à être enregistré.`;
+2. Structure avec des titres Markdown (##, ###), des listes à puces et du gras sur les concepts clés.
+3. Convertis toutes les expressions mathématiques, symboles grecs, opérateurs différentiels/vectoriels et équations en syntaxe LaTeX valide ($...$ en ligne, $$...$$ en bloc).
+4. Génère un titre court et précis ("title") ainsi que 2 à 3 tags pertinents en minuscules séparés par des virgules ("tags").
+5. Réponds UNIQUEMENT avec un objet JSON valide de la forme : {"title": "...", "tags": "...", "content": "..."}`;
 
     document.getElementById('btnAiFormat').onclick = async () => {
       const aiCfg = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
@@ -259,10 +444,10 @@ Règles strictes :
       const btn = document.getElementById('btnAiFormat');
       btn.disabled = true;
       btn.textContent = 'Structuration...';
-      elStatus.textContent = 'Nettoyage et extraction LaTeX en cours...';
+      elStatus.textContent = 'Nettoyage, titrage et extraction LaTeX...';
 
       try {
-        let formatted = '';
+        let rawResp = '';
         if (aiCfg.provider === 'gemini' || !aiCfg.provider) {
           const res = await fetch(
             `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(aiCfg.key)}`,
@@ -272,13 +457,13 @@ Règles strictes :
               body: JSON.stringify({
                 systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
                 contents: [{ parts: [{ text: rawText }] }],
-                generationConfig: { temperature: 0.2 }
+                generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
               })
             }
           );
           const data = await res.json();
           if (!res.ok) throw new Error(data.error?.message || 'Erreur API Gemini');
-          formatted = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          rawResp = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
         } else {
           const endpoint = aiCfg.provider === 'groq'
             ? 'https://api.groq.com/openai/v1/chat/completions'
@@ -293,6 +478,7 @@ Règles strictes :
             body: JSON.stringify({
               model,
               temperature: 0.2,
+              response_format: { type: 'json_object' },
               messages: [
                 { role: 'system', content: SYSTEM_PROMPT },
                 { role: 'user', content: rawText }
@@ -301,26 +487,151 @@ Règles strictes :
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error?.message || 'Erreur API');
-          formatted = data.choices?.[0]?.message?.content || '';
+          rawResp = data.choices?.[0]?.message?.content || '';
         }
 
-        if (!formatted.trim()) throw new Error('Réponse vide du modèle');
+        const cleanedJson = rawResp.replace(/^```json\s*|\s*```$/g, '').trim();
+        const parsed = JSON.parse(cleanedJson);
+        if (!parsed.content) throw new Error('Contenu vide retourné');
 
         lastRawBackup = elBody.value;
-        elBody.value = formatted.trim();
+        elBody.value = parsed.content.trim();
+        if ((!elTitle.value.trim() || elTitle.value.trim() === 'Nouvelle note') && parsed.title) {
+          elTitle.value = parsed.title.trim();
+        }
+        if (!elTags.value.trim() && parsed.tags) {
+          elTags.value = parsed.tags.trim();
+        }
         updateCurrent();
         btnUndoAi.style.display = 'inline-block';
 
-        // Bascule automatiquement sur l'aperçu pour visualiser le rendu LaTeX
         if (!isPreview) document.getElementById('btnPreview').click();
         else renderPreview();
 
-        elStatus.textContent = 'Note structurée avec LaTeX !';
+        elStatus.textContent = 'Note structurée, titrée et formules LaTeX extraites.';
       } catch (err) {
         elStatus.textContent = 'Erreur IA : ' + err.message;
       } finally {
         btn.disabled = false;
         btn.textContent = 'Structurer (IA)';
+      }
+    };
+
+    // Photo de tableau / brouillon -> LaTeX (Vision)
+    const VISION_PROMPT = `Tu es un expert en transcription scientifique (physique, astrophysique, mathématiques).
+Extrais fidèlement tout le texte et toutes les formules mathématiques présents sur cette image (tableau blanc, feuille manuscrite ou document).
+Règles :
+1. Utilise le format Markdown propre.
+2. Écris toutes les variables et formules en ligne avec $...$ et les équations isolées avec $$...$$.
+3. Vérifie la cohérence dimensionnelle et notationnelle des symboles (vecteurs, dérivées partielles, indices).
+4. Retourne uniquement le contenu Markdown/LaTeX extrait sans commentaire superflu.`;
+
+    document.getElementById('btnPhoto').onclick = () => {
+      const aiCfg = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
+      if (!aiCfg.key && aiCfg.provider !== 'custom') {
+        document.getElementById('btnCfg').click();
+        return;
+      }
+      document.getElementById('photoInput').click();
+    };
+
+    function compressImageToBase64(file, maxWidth = 1600) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxWidth / img.width);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+          resolve({ dataUrl, base64: dataUrl.split(',')[1] });
+        };
+        img.onerror = reject;
+        img.src = URL.createObjectURL(file);
+      });
+    }
+
+    document.getElementById('photoInput').onchange = async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+
+      const aiCfg = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
+      const btn = document.getElementById('btnPhoto');
+      btn.disabled = true;
+      btn.textContent = 'Lecture image...';
+      elStatus.textContent = 'Extraction LaTeX depuis la photo...';
+
+      try {
+        const { dataUrl, base64 } = await compressImageToBase64(file);
+        let extracted = '';
+
+        if (aiCfg.provider === 'gemini' || !aiCfg.provider) {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(aiCfg.key)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{
+                  parts: [
+                    { text: VISION_PROMPT },
+                    { inlineData: { mimeType: 'image/jpeg', data: base64 } }
+                  ]
+                }],
+                generationConfig: { temperature: 0.1 }
+              })
+            }
+          );
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error?.message || 'Erreur Vision Gemini');
+          extracted = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        } else {
+          const endpoint = aiCfg.provider === 'groq'
+            ? 'https://api.groq.com/openai/v1/chat/completions'
+            : aiCfg.url;
+          const model = aiCfg.provider === 'groq' ? 'meta-llama/llama-4-scout-17b-16e-instruct' : 'default';
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(aiCfg.key ? { Authorization: `Bearer ${aiCfg.key}` } : {})
+            },
+            body: JSON.stringify({
+              model,
+              temperature: 0.1,
+              messages: [{
+                role: 'user',
+                content: [
+                  { type: 'text', text: VISION_PROMPT },
+                  { type: 'image_url', image_url: { url: dataUrl } }
+                ]
+              }]
+            })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error?.message || 'Erreur Vision API');
+          extracted = data.choices?.[0]?.message?.content || '';
+        }
+
+        if (!extracted.trim()) throw new Error('Aucun texte détecté sur l’image');
+
+        lastRawBackup = elBody.value;
+        const sep = elBody.value.trim() ? '\n\n' : '';
+        elBody.value += sep + extracted.trim();
+        updateCurrent();
+        btnUndoAi.style.display = 'inline-block';
+
+        if (!isPreview) document.getElementById('btnPreview').click();
+        else renderPreview();
+
+        elStatus.textContent = 'Formules extraites depuis la photo.';
+      } catch (err) {
+        elStatus.textContent = 'Erreur Photo : ' + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Photo → LaTeX';
       }
     };
 
@@ -331,74 +642,323 @@ Règles strictes :
       btnUndoAi.style.display = 'none';
       updateCurrent();
       if (isPreview) renderPreview();
-      elStatus.textContent = 'Texte brut restauré.';
+      elStatus.textContent = 'État précédent restauré.';
     };
 
-    // Dictée vocale continue (fr-FR)
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    let rec = null;
+    // Dictée vocale : Whisper (Groq) en priorité, repli Web Speech API
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let recTimer = null;
+    let recSeconds = 0;
+    let nativeRec = null;
     let isRecording = false;
     const btnMic = document.getElementById('btnMic');
     const elInterim = document.getElementById('interim');
 
-    if (SpeechRec) {
-      rec = new SpeechRec();
-      rec.lang = 'fr-FR';
-      rec.continuous = true;
-      rec.interimResults = true;
-
-      rec.onresult = (e) => {
-        let interim = '';
-        let finalChunk = '';
-        for (let i = e.resultIndex; i < e.results.length; i++) {
-          const txt = e.results[i][0].transcript;
-          if (e.results[i].isFinal) finalChunk += txt;
-          else interim += txt;
-        }
-        elInterim.textContent = interim ? 'En cours : ' + interim : '';
-        if (finalChunk) {
-          const sep = elBody.value && !elBody.value.endsWith('\n') && !elBody.value.endsWith(' ') ? ' ' : '';
-          elBody.value += sep + finalChunk.trim();
-          updateCurrent();
-        }
-      };
-
-      rec.onend = () => {
-        if (isRecording) { try { rec.start(); } catch (_) {} }
-      };
+    function getGroqWhisperKey() {
+      const wKey = localStorage.getItem('rn_whisper_key') || '';
+      if (wKey.trim()) return wKey.trim();
+      const aiCfg = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
+      return aiCfg.provider === 'groq' && aiCfg.key ? aiCfg.key.trim() : '';
     }
 
-    btnMic.onclick = () => {
-      if (!rec) {
-        alert("Utilise le bouton micro du clavier de ton téléphone pour dicter directement dans la zone de texte.");
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    btnMic.onclick = async () => {
+      if (isPreview) document.getElementById('btnPreview').click();
+      const groqKey = getGroqWhisperKey();
+
+      // Mode 1 : Whisper via Groq (haute précision scientifique)
+      if (groqKey && navigator.mediaDevices?.getUserMedia) {
+        if (!isRecording) {
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((m) => MediaRecorder.isTypeSupported(m)) || '';
+            mediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+            audioChunks = [];
+            mediaRecorder.ondataavailable = (ev) => { if (ev.data.size > 0) audioChunks.push(ev.data); };
+
+            mediaRecorder.onstop = async () => {
+              stream.getTracks().forEach((t) => t.stop());
+              clearInterval(recTimer);
+              elInterim.textContent = 'Transcription Whisper en cours...';
+              btnMic.disabled = true;
+
+              try {
+                const actualMime = mediaRecorder.mimeType || 'audio/webm';
+                const ext = actualMime.includes('mp4') ? 'm4a' : 'webm';
+                const blob = new Blob(audioChunks, { type: actualMime });
+
+                // Sauvegarde audio optionnelle dans la file GitHub
+                const ghCfg = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
+                let audioRefNote = '';
+                if (ghCfg.saveAudio && ghCfg.repo && ghCfg.token) {
+                  const audioFilename = `${new Date().toISOString().replace(/[:.]/g, '-')}.${ext}`;
+                  const b64 = await blobToBase64(blob);
+                  await queueAudioFile(audioFilename, b64);
+                  audioRefNote = `\n\n> Audio : \`audio/${audioFilename}\``;
+                  scheduleAutoSync();
+                }
+
+                const form = new FormData();
+                form.append('file', blob, `dictation.${ext}`);
+                form.append('model', 'whisper-large-v3-turbo');
+                form.append('language', 'fr');
+                form.append('prompt', 'Notes de recherche en physique, astrophysique, magnétohydrodynamique, équations de Navier-Stokes, Alfvén, Hamiltonien, tenseurs.');
+
+                const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+                  method: 'POST',
+                  headers: { Authorization: `Bearer ${groqKey}` },
+                  body: form
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error?.message || 'Erreur Whisper');
+
+                if (data.text?.trim()) {
+                  const sep = elBody.value && !elBody.value.endsWith('\n') && !elBody.value.endsWith(' ') ? ' ' : '';
+                  elBody.value += sep + data.text.trim() + audioRefNote;
+                  updateCurrent();
+                }
+                elInterim.textContent = '';
+                elStatus.textContent = 'Transcription Whisper terminée.';
+              } catch (err) {
+                elInterim.textContent = '';
+                elStatus.textContent = 'Erreur Whisper : ' + err.message;
+              } finally {
+                btnMic.disabled = false;
+              }
+            };
+
+            mediaRecorder.start();
+            isRecording = true;
+            recSeconds = 0;
+            btnMic.textContent = 'Stop (00:00)';
+            btnMic.classList.add('recording');
+            recTimer = setInterval(() => {
+              recSeconds++;
+              const mm = String(Math.floor(recSeconds / 60)).padStart(2, '0');
+              const ss = String(recSeconds % 60).padStart(2, '0');
+              btnMic.textContent = `Stop (${mm}:${ss})`;
+              elInterim.textContent = 'Enregistrement Whisper en cours...';
+            }, 1000);
+          } catch (err) {
+            elStatus.textContent = 'Micro refusé : ' + err.message;
+          }
+        } else {
+          isRecording = false;
+          btnMic.textContent = 'Dicter';
+          btnMic.classList.remove('recording');
+          mediaRecorder.stop();
+        }
         return;
       }
-      if (isPreview) document.getElementById('btnPreview').click();
+
+      // Mode 2 : Repli Web Speech API navigateur
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        alert('Configure une clé Groq dans Config pour la dictée Whisper, ou utilise le micro du clavier mobile.');
+        return;
+      }
+      if (!nativeRec) {
+        nativeRec = new SpeechRec();
+        nativeRec.lang = 'fr-FR';
+        nativeRec.continuous = true;
+        nativeRec.interimResults = true;
+        nativeRec.onresult = (e) => {
+          let interim = '', finalChunk = '';
+          for (let i = e.resultIndex; i < e.results.length; i++) {
+            const txt = e.results[i][0].transcript;
+            if (e.results[i].isFinal) finalChunk += txt;
+            else interim += txt;
+          }
+          elInterim.textContent = interim ? 'En cours : ' + interim : '';
+          if (finalChunk) {
+            const sep = elBody.value && !elBody.value.endsWith('\n') && !elBody.value.endsWith(' ') ? ' ' : '';
+            elBody.value += sep + finalChunk.trim();
+            updateCurrent();
+          }
+        };
+        nativeRec.onend = () => { if (isRecording) { try { nativeRec.start(); } catch (_) {} } };
+      }
+
       isRecording = !isRecording;
       if (isRecording) {
-        rec.start();
+        nativeRec.start();
         btnMic.textContent = 'Stop dictée';
         btnMic.classList.add('recording');
       } else {
-        rec.stop();
+        nativeRec.stop();
         elInterim.textContent = '';
         btnMic.textContent = 'Dicter';
         btnMic.classList.remove('recording');
       }
     };
 
-    // Export .md
-    document.getElementById('btnExport').onclick = () => {
+    // Import automatique arXiv & DOI
+    document.getElementById('btnRef').onclick = () => {
+      document.getElementById('refInput').value = '';
+      document.getElementById('refModal').showModal();
+    };
+
+    document.getElementById('btnFetchRef').onclick = async () => {
+      const raw = document.getElementById('refInput').value.trim();
+      if (!raw) return;
+      const btn = document.getElementById('btnFetchRef');
+      btn.disabled = true;
+      btn.textContent = 'Recherche...';
+
+      try {
+        const arxivMatch = raw.match(/(?:arxiv\.org\/(?:abs|pdf)\/|arxiv:)?(\d{4}\.\d{4,5}(?:v\d+)?)/i);
+        if (arxivMatch) {
+          const arxivId = arxivMatch[1];
+          const res = await fetch(`https://export.arxiv.org/api/query?id_list=${encodeURIComponent(arxivId)}`);
+          const xmlText = await res.text();
+          const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
+          const entry = doc.querySelector('entry');
+          if (!entry || !entry.querySelector('title')) throw new Error('Article arXiv introuvable');
+
+          const title = entry.querySelector('title').textContent.replace(/\s+/g, ' ').trim();
+          const authors = [...entry.querySelectorAll('author name')].map((a) => a.textContent.trim());
+          const summary = entry.querySelector('summary')?.textContent.replace(/\s+/g, ' ').trim() || '';
+          const published = (entry.querySelector('published')?.textContent || '').slice(0, 10);
+          const year = published.slice(0, 4) || '2026';
+          const firstAuthorLast = (authors[0] || 'Author').split(' ').pop().replace(/[^a-zA-Z]/g, '');
+          const bibKey = `${firstAuthorLast}${year}_${arxivId.replace('.', '_')}`;
+
+          const bibtex = `@article{${bibKey},\n  title = {${title}},\n  author = {${authors.join(' and ')}},\n  year = {${year}},\n  eprint = {${arxivId}},\n  archivePrefix = {arXiv}\n}`;
+          const content = `- **Auteurs :** ${authors.join(', ')}\n- **Date :** ${published} | **arXiv :** [${arxivId}](https://arxiv.org/abs/${arxivId}) | [PDF](https://arxiv.org/pdf/${arxivId}.pdf)\n\n## Résumé\n${summary}\n\n## Citation BibTeX\n\`\`\`bibtex\n${bibtex}\n\`\`\`\n\n## Notes de lecture\n- `;
+
+          createNote({ title, tags: 'bibliographie, arxiv', content });
+          document.getElementById('refModal').close();
+          elStatus.textContent = `Fiche arXiv:${arxivId} importée.`;
+        } else {
+          const doi = raw.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').replace(/^doi:/i, '').trim();
+          const res = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`);
+          if (!res.ok) throw new Error('DOI introuvable sur CrossRef');
+          const msg = (await res.json()).message;
+
+          const title = (msg.title?.[0] || doi).replace(/\s+/g, ' ').trim();
+          const authors = (msg.author || []).map((a) => `${a.given || ''} ${a.family || ''}`.trim());
+          const journal = msg['container-title']?.[0] || '';
+          const year = String(msg.published?.['date-parts']?.[0]?.[0] || '');
+          const volume = msg.volume || '';
+          const pages = msg.page || '';
+          const abstract = (msg.abstract || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+          const firstAuthorLast = (msg.author?.[0]?.family || 'Author').replace(/[^a-zA-Z]/g, '');
+          const bibKey = `${firstAuthorLast}${year}`;
+
+          const bibtex = `@article{${bibKey},\n  title = {${title}},\n  author = {${authors.join(' and ')}},\n  journal = {${journal}},\n  year = {${year}},\n  volume = {${volume}},\n  pages = {${pages}},\n  doi = {${doi}}\n}`;
+          const content = `- **Auteurs :** ${authors.join(', ')}\n- **Revue :** *${journal}* (${year}) | **DOI :** [${doi}](https://doi.org/${doi})\n\n${abstract ? `## Résumé\n${abstract}\n\n` : ''}## Citation BibTeX\n\`\`\`bibtex\n${bibtex}\n\`\`\`\n\n## Notes de lecture\n- `;
+
+          createNote({ title, tags: 'bibliographie, doi', content });
+          document.getElementById('refModal').close();
+          elStatus.textContent = `Fiche DOI importée.`;
+        }
+      } catch (err) {
+        alert('Erreur import : ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Importer';
+      }
+    };
+
+    // Exports (.md et .tex compilable)
+    document.getElementById('btnExportMd').onclick = () => {
       const n = notes.find((x) => x.id === currentId);
       if (!n) return;
       const md = `---\ntitle: "${n.title}"\ntags: [${n.tags}]\ndate: ${n.updatedAt}\n---\n\n${n.content}`;
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
-      a.download = n.filename;
-      a.click();
+      downloadBlob(md, n.filename, 'text/markdown');
     };
 
-    document.getElementById('btnNew').onclick = createNote;
+    document.getElementById('btnExportTex').onclick = () => {
+      const n = notes.find((x) => x.id === currentId);
+      if (!n) return;
+      const bodyTex = markdownToLatex(n.content);
+      const tex = `\\documentclass[11pt,a4paper]{article}
+\\usepackage[utf8]{inputenc}
+\\usepackage[T1]{fontenc}
+\\usepackage[french]{babel}
+\\usepackage{amsmath,amssymb,physics}
+\\usepackage[margin=2.2cm]{geometry}
+\\usepackage{hyperref}
+
+\\title{${escapeLatexText(n.title)}}
+\\date{${n.updatedAt.slice(0, 10)}}
+
+\\begin{document}
+\\maketitle
+
+${bodyTex}
+
+\\end{document}
+`;
+      downloadBlob(tex, n.filename.replace(/\.md$/, '.tex'), 'application/x-tex');
+    };
+
+    function escapeLatexText(s) {
+      return String(s).replace(/([#%&_{}])/g, '\\$1');
+    }
+
+    function markdownToLatex(md) {
+      // Protège les blocs math $$...$$ et $...$ avant conversion Markdown
+      const mathStore = [];
+      let protectedMd = md.replace(/(\$\$[\s\S]*?\$\$|\$[^\n$]+?\$)/g, (m) => {
+        mathStore.push(m);
+        return `@@MATH_${mathStore.length - 1}@@`;
+      });
+
+      const lines = protectedMd.split('\n');
+      const out = [];
+      let inItemize = false;
+      let inEnumerate = false;
+
+      const closeLists = () => {
+        if (inItemize) { out.push('\\end{itemize}'); inItemize = false; }
+        if (inEnumerate) { out.push('\\end{enumerate}'); inEnumerate = false; }
+      };
+
+      const inlineFmt = (txt) => txt
+        .replace(/\*\*([^*]+)\*\*/g, '\\textbf{$1}')
+        .replace(/\*([^*]+)\*/g, '\\textit{$1}')
+        .replace(/`([^`]+)`/g, '\\texttt{$1}');
+
+      for (const line of lines) {
+        if (/^###\s+/.test(line)) { closeLists(); out.push(`\\subsubsection*{${inlineFmt(line.replace(/^###\s+/, ''))}}`); }
+        else if (/^##\s+/.test(line)) { closeLists(); out.push(`\\subsection*{${inlineFmt(line.replace(/^##\s+/, ''))}}`); }
+        else if (/^#\s+/.test(line)) { closeLists(); out.push(`\\section*{${inlineFmt(line.replace(/^#\s+/, ''))}}`); }
+        else if (/^[-*]\s+/.test(line)) {
+          if (inEnumerate) { out.push('\\end{enumerate}'); inEnumerate = false; }
+          if (!inItemize) { out.push('\\begin{itemize}'); inItemize = true; }
+          out.push(`  \\item ${inlineFmt(line.replace(/^[-*]\s+/, ''))}`);
+        } else if (/^\d+\.\s+/.test(line)) {
+          if (inItemize) { out.push('\\end{itemize}'); inItemize = false; }
+          if (!inEnumerate) { out.push('\\begin{enumerate}'); inEnumerate = true; }
+          out.push(`  \\item ${inlineFmt(line.replace(/^\d+\.\s+/, ''))}`);
+        } else {
+          closeLists();
+          out.push(inlineFmt(line));
+        }
+      }
+      closeLists();
+
+      return out.join('\n').replace(/@@MATH_(\d+)@@/g, (_, idx) => mathStore[Number(idx)]);
+    }
+
+    function downloadBlob(content, filename, type) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([content], { type }));
+      a.download = filename;
+      a.click();
+    }
+
+    document.getElementById('btnNew').onclick = () => createNote();
     document.getElementById('btnDelete').onclick = () => {
       if (!currentId || !confirm('Supprimer cette note ?')) return;
       notes = notes.filter((x) => x.id !== currentId);
@@ -408,7 +968,7 @@ Règles strictes :
       else { elTitle.value = ''; elTags.value = ''; elBody.value = ''; }
     };
 
-    // Config Modal
+    // Modale Configuration
     const elAiProvider = document.getElementById('aiProvider');
     const toggleCustomUrl = () => {
       const show = elAiProvider.value === 'custom';
@@ -422,9 +982,11 @@ Règles strictes :
       const aiCfg = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
       document.getElementById('ghRepo').value = ghCfg.repo || '';
       document.getElementById('ghToken').value = ghCfg.token || '';
+      document.getElementById('ghSaveAudio').checked = !!ghCfg.saveAudio;
       elAiProvider.value = aiCfg.provider || 'gemini';
       document.getElementById('aiKey').value = aiCfg.key || '';
       document.getElementById('aiUrl').value = aiCfg.url || '';
+      document.getElementById('whisperKey').value = localStorage.getItem('rn_whisper_key') || '';
       toggleCustomUrl();
       document.getElementById('cfgModal').showModal();
     };
@@ -432,73 +994,174 @@ Règles strictes :
     document.getElementById('btnSaveCfg').onclick = () => {
       localStorage.setItem('rn_gh_cfg', JSON.stringify({
         repo: document.getElementById('ghRepo').value.trim(),
-        token: document.getElementById('ghToken').value.trim()
+        token: document.getElementById('ghToken').value.trim(),
+        saveAudio: document.getElementById('ghSaveAudio').checked
       }));
       localStorage.setItem('rn_ai_cfg', JSON.stringify({
         provider: elAiProvider.value,
         key: document.getElementById('aiKey').value.trim(),
         url: document.getElementById('aiUrl').value.trim()
       }));
+      localStorage.setItem('rn_whisper_key', document.getElementById('whisperKey').value.trim());
       document.getElementById('cfgModal').close();
       elStatus.textContent = 'Configuration enregistrée.';
+      scheduleAutoSync();
     };
 
-    // Synchronisation GitHub REST API
+    // Synchronisation GitHub avec détection de conflits SHA + upload audio
     const toB64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
     const fromB64 = (b) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
 
-    document.getElementById('btnSync').onclick = async () => {
+    function serializeNoteMd(n) {
+      return `---\ntitle: "${n.title.replace(/"/g, '\\"')}"\ntags: "${n.tags}"\nupdatedAt: "${n.updatedAt}"\nid: "${n.id}"\n---\n\n${n.content}`;
+    }
+
+    async function syncGitHub(silent = false) {
       const cfg = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
-      if (!cfg.repo || !cfg.token) { document.getElementById('btnCfg').click(); return; }
-      elStatus.textContent = 'Synchronisation GitHub...';
+      if (!cfg.repo || !cfg.token) {
+        if (!silent) document.getElementById('btnCfg').click();
+        return;
+      }
+      if (isSyncing) return;
+      isSyncing = true;
+      setSyncState('busy', 'Synchro...');
+      if (!silent) elStatus.textContent = 'Synchronisation GitHub...';
+
       const headers = { Authorization: `Bearer ${cfg.token}`, Accept: 'application/vnd.github+json' };
 
       try {
-        const n = notes.find((x) => x.id === currentId);
-        if (n) {
-          const path = `notes/${n.filename}`;
-          const url = `https://api.github.com/repos/${cfg.repo}/contents/${path}`;
-          let sha;
-          const check = await fetch(url, { headers });
-          if (check.ok) sha = (await check.json()).sha;
-          const md = `---\ntitle: "${n.title.replace(/"/g, '\\"')}"\ntags: "${n.tags}"\nupdatedAt: "${n.updatedAt}"\nid: "${n.id}"\n---\n\n${n.content}`;
-          await fetch(url, {
+        // 1. Pousser les fichiers audio en file d'attente
+        const queuedAudios = await getQueuedAudioFiles();
+        for (const item of queuedAudios) {
+          const aUrl = `https://api.github.com/repos/${cfg.repo}/contents/audio/${item.filename}`;
+          const putAudio = await fetch(aUrl, {
             method: 'PUT',
             headers,
-            body: JSON.stringify({ message: `Update ${n.filename}`, content: toB64(md), ...(sha ? { sha } : {}) })
+            body: JSON.stringify({ message: `Add audio ${item.filename}`, content: item.base64Data })
           });
+          if (putAudio.ok) await deleteQueuedAudioFile(item.filename);
         }
 
+        // 2. Pousser toutes les notes modifiées localement avec vérification de conflit
+        for (const n of notes.filter((x) => x.dirty)) {
+          const path = `notes/${n.filename}`;
+          const url = `https://api.github.com/repos/${cfg.repo}/contents/${path}`;
+          const localMd = serializeNoteMd(n);
+          let remoteSha = null;
+
+          const check = await fetch(url, { headers });
+          if (check.ok) {
+            const remoteData = await check.json();
+            remoteSha = remoteData.sha;
+
+            // Détection de conflit : le fichier distant a changé depuis notre dernière synchro
+            if (n.remoteSha && remoteSha !== n.remoteSha) {
+              const remoteMd = fromB64(remoteData.content);
+              if (remoteMd.trim() !== localMd.trim()) {
+                const stamp = new Date().toTimeString().slice(0, 5).replace(':', '');
+                const conflictFile = n.filename.replace(/\.md$/, `-conflit-${stamp}.md`);
+                await fetch(`https://api.github.com/repos/${cfg.repo}/contents/notes/${conflictFile}`, {
+                  method: 'PUT',
+                  headers,
+                  body: JSON.stringify({ message: `Conflit préservé: ${conflictFile}`, content: toB64(remoteMd) })
+                });
+                const parsedRemote = parseFrontmatter(remoteMd, conflictFile);
+                notes.unshift({ ...parsedRemote, title: `[CONFLIT] ${parsedRemote.title}`, dirty: false });
+              }
+            }
+          }
+
+          const putRes = await fetch(url, {
+            method: 'PUT',
+            headers,
+            body: JSON.stringify({
+              message: `Update ${n.filename}`,
+              content: toB64(localMd),
+              ...(remoteSha ? { sha: remoteSha } : {})
+            })
+          });
+          if (putRes.ok) {
+            const putJson = await putRes.json();
+            n.remoteSha = putJson.content?.sha || remoteSha;
+            n.dirty = false;
+          }
+        }
+
+        // 3. Récupérer les nouveautés distantes
         const listRes = await fetch(`https://api.github.com/repos/${cfg.repo}/contents/notes`, { headers });
         if (listRes.ok) {
           const files = await listRes.json();
           for (const f of files.filter((x) => x.name.endsWith('.md'))) {
+            const localMatch = notes.find((x) => x.filename === f.name);
+            if (localMatch && localMatch.remoteSha === f.sha && !localMatch.dirty) continue;
+
             const fileRes = await fetch(f.url, { headers });
-            const raw = fromB64((await fileRes.json()).content);
-            const match = raw.match(/^---\n([\s\S]*?)\n---\n\n([\s\S]*)$/);
-            if (match) {
-              const meta = Object.fromEntries(match[1].split('\n').map((l) => {
-                const idx = l.indexOf(':');
-                return [l.slice(0, idx).trim(), l.slice(idx + 1).trim().replace(/^"|"$/g, '')];
-              }));
-              const existing = notes.find((x) => x.id === meta.id);
-              if (!existing || new Date(meta.updatedAt) > new Date(existing.updatedAt)) {
-                const updated = { id: meta.id || f.name, title: meta.title || f.name, tags: meta.tags || '', content: match[2], updatedAt: meta.updatedAt || new Date().toISOString(), filename: f.name };
-                notes = [updated, ...notes.filter((x) => x.id !== updated.id)];
-              }
+            if (!fileRes.ok) continue;
+            const fileJson = await fileRes.json();
+            const raw = fromB64(fileJson.content);
+            const parsed = parseFrontmatter(raw, f.name);
+            parsed.remoteSha = fileJson.sha;
+            parsed.dirty = false;
+
+            const existing = notes.find((x) => x.id === parsed.id);
+            if (!existing) {
+              notes.unshift(parsed);
+            } else if (!existing.dirty && new Date(parsed.updatedAt) > new Date(existing.updatedAt)) {
+              Object.assign(existing, parsed);
             }
           }
-          saveLocal();
-          if (currentId) loadNote(currentId);
         }
-        elStatus.textContent = 'Synchronisé avec GitHub à ' + new Date().toLocaleTimeString();
+
+        saveLocal();
+        if (currentId) {
+          const cur = notes.find((x) => x.id === currentId);
+          if (cur && !cur.dirty && document.activeElement !== elBody && document.activeElement !== elTitle) {
+            elTitle.value = cur.title;
+            elTags.value = cur.tags || '';
+            elBody.value = cur.content;
+            if (isPreview) renderPreview();
+          }
+        }
+        setSyncState('ok', 'Synchronisé');
+        if (!silent) elStatus.textContent = 'Synchronisé avec GitHub à ' + new Date().toLocaleTimeString();
       } catch (err) {
+        setSyncState('err', 'Erreur sync');
         elStatus.textContent = 'Erreur sync : ' + err.message;
+      } finally {
+        isSyncing = false;
       }
-    };
+    }
+
+    function parseFrontmatter(raw, filename) {
+      const match = raw.match(/^---\n([\s\S]*?)\n---\n\n([\s\S]*)$/);
+      if (!match) {
+        return { id: filename, title: filename.replace(/\.md$/, ''), tags: '', content: raw, updatedAt: new Date().toISOString(), filename };
+      }
+      const meta = Object.fromEntries(match[1].split('\n').map((l) => {
+        const idx = l.indexOf(':');
+        return [l.slice(0, idx).trim(), l.slice(idx + 1).trim().replace(/^"|"$/g, '')];
+      }));
+      return {
+        id: meta.id || filename,
+        title: meta.title || filename,
+        tags: meta.tags || '',
+        content: match[2],
+        updatedAt: meta.updatedAt || new Date().toISOString(),
+        filename
+      };
+    }
+
+    document.getElementById('btnSync').onclick = () => syncGitHub(false);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') syncGitHub(true);
+    });
+    window.addEventListener('online', () => syncGitHub(true));
 
     if (notes.length === 0) createNote();
-    else loadNote(currentId);
+    else {
+      loadNote(currentId);
+      syncGitHub(true);
+    }
   </script>
 </body>
 </html>
