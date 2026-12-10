@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Notes de Recherche</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --danger: #ef4444; --ok: #10b981; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: env(safe-area-inset-top) 14px env(safe-area-inset-bottom); }
+    header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #334155; }
+    h1 { font-size: 1.1rem; margin: 0; }
+    .btn-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    button { background: var(--card); color: var(--text); border: 1px solid #334155; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; font-weight: 600; }
+    button.primary { background: var(--accent); color: #0f172a; border: none; }
+    button.recording { background: var(--danger); color: white; border: none; animation: pulse 1.2s infinite; }
+    @keyframes pulse { 50% { opacity: 0.65; } }
+    .layout { display: grid; grid-template-columns: 260px 1fr; gap: 14px; margin-top: 14px; height: calc(100vh - 85px); }
+    @media (max-width: 768px) { .layout { grid-template-columns: 1fr; height: auto; } }
+    .sidebar { background: var(--card); border-radius: 12px; padding: 10px; overflow-y: auto; max-height: 80vh; }
+    .note-item { padding: 10px; border-radius: 8px; cursor: pointer; border-bottom: 1px solid #334155; }
+    .note-item.active { background: #334155; }
+    .note-item small { color: var(--muted); display: block; margin-top: 4px; }
+    .editor { background: var(--card); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    input, textarea { width: 100%; background: var(--bg); color: var(--text); border: 1px solid #334155; border-radius: 8px; padding: 10px; font-size: 0.95rem; }
+    textarea { flex: 1; min-height: 280px; resize: vertical; line-height: 1.5; font-family: ui-monospace, monospace; }
+    #preview { flex: 1; min-height: 280px; background: var(--bg); border-radius: 8px; padding: 14px; overflow-y: auto; display: none; line-height: 1.6; }
+    #interim { color: var(--accent); font-style: italic; font-size: 0.85rem; min-height: 1.2em; }
+    .status { font-size: 0.8rem; color: var(--muted); }
+    dialog { background: var(--card); color: var(--text); border: 1px solid #475569; border-radius: 12px; padding: 18px; max-width: 420px; width: 92%; }
+    dialog::backdrop { background: rgba(0,0,0,0.65); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Notes de Recherche</h1>
+    <div class="btn-group">
+      <button id="btnNew">+ Note</button>
+      <button id="btnMic" class="primary">Dicter</button>
+      <button id="btnPreview">Aperçu</button>
+      <button id="btnSync">Sync GitHub</button>
+      <button id="btnCfg">Config</button>
+      <button id="btnUpdate" title="Vider le cache et recharger">MàJ / Vider cache</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <input id="search" placeholder="Rechercher..." style="margin-bottom:8px;" />
+      <div id="noteList"></div>
+    </aside>
+
+    <main class="editor">
+      <input id="noteTitle" placeholder="Titre de la note de recherche..." />
+      <input id="noteTags" placeholder="Tags (ex: mhd, bibliographie, idée)..." />
+      <div id="interim"></div>
+      <textarea id="noteBody" placeholder="Écris ou dicte tes idées ici (Markdown + $LaTeX$ supportés)..."></textarea>
+      <div id="preview"></div>
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="status" id="status">Prêt (sauvegarde locale auto)</span>
+        <div class="btn-group">
+          <button id="btnExport">Exporter .md</button>
+          <button id="btnDelete" style="color:#f87171;">Supprimer</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="cfgModal">
+    <h3 style="margin-top:0;">Synchronisation GitHub (Optionnel)</h3>
+    <p style="font-size:0.85rem; color:var(--muted);">Permet de pousser/tirer tes notes au format <code>.md</code> sur un dépôt privé GitHub.</p>
+    <label style="font-size:0.85rem;">Dépôt (ex: <code>ton-user/mes-notes-prive</code>)</label>
+    <input id="ghRepo" placeholder="utilisateur/depot" style="margin:6px 0 12px;" />
+    <label style="font-size:0.85rem;">GitHub Personal Access Token (Fine-grained, Contents R/W)</label>
+    <input id="ghToken" type="password" placeholder="github_pat_..." style="margin:6px 0 14px;" />
+    <div class="btn-group" style="justify-content:flex-end;">
+      <button onclick="document.getElementById('cfgModal').close()">Fermer</button>
+      <button id="btnSaveCfg" class="primary">Enregistrer</button>
+    </div>
+  </dialog>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    // Purge totale du cache et rechargement forcé
+    document.getElementById('btnUpdate').onclick = async () => {
+      document.getElementById('status').textContent = 'Nettoyage du cache...';
+      try {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          for (const r of regs) await r.unregister();
+        }
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+      } finally {
+        window.location.href = window.location.pathname + '?v=' + Date.now();
+      }
+    };
+
+    // Gestion des notes en localStorage
+    let notes = JSON.parse(localStorage.getItem('rn_notes') || '[]');
+    let currentId = notes[0]?.id || null;
+    let isPreview = false;
+
+    const elTitle = document.getElementById('noteTitle');
+    const elTags = document.getElementById('noteTags');
+    const elBody = document.getElementById('noteBody');
+    const elPreview = document.getElementById('preview');
+    const elStatus = document.getElementById('status');
+
+    function slugify(str) {
+      return (str || 'note').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'note';
+    }
+
+    function saveLocal() {
+      localStorage.setItem('rn_notes', JSON.stringify(notes));
+      renderList();
+    }
+
+    function createNote() {
+      const id = String(Date.now());
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const note = { id, title: 'Nouvelle note', tags: '', content: '', updatedAt: new Date().toISOString(), filename: `${dateStr}-note-${id.slice(-4)}.md` };
+      notes.unshift(note);
+      currentId = id;
+      saveLocal();
+      loadNote(id);
+    }
+
+    function loadNote(id) {
+      currentId = id;
+      const n = notes.find((x) => x.id === id);
+      if (!n) return;
+      elTitle.value = n.title;
+      elTags.value = n.tags || '';
+      elBody.value = n.content;
+      if (isPreview) renderPreview();
+      renderList();
+    }
+
+    function updateCurrent() {
+      if (!currentId) createNote();
+      const n = notes.find((x) => x.id === currentId);
+      if (!n) return;
+      n.title = elTitle.value;
+      n.tags = elTags.value;
+      n.content = elBody.value;
+      n.updatedAt = new Date().toISOString();
+      const datePrefix = n.filename.slice(0, 10);
+      n.filename = `${datePrefix}-${slugify(n.title)}-${n.id.slice(-4)}.md`;
+      saveLocal();
+      elStatus.textContent = 'Sauvegardé localement à ' + new Date().toLocaleTimeString();
+    }
+
+    [elTitle, elTags, elBody].forEach((el) => el.addEventListener('input', updateCurrent));
+
+    function renderList() {
+      const q = document.getElementById('search').value.toLowerCase();
+      const container = document.getElementById('noteList');
+      container.innerHTML = '';
+      notes
+        .filter((n) => (n.title + n.tags + n.content).toLowerCase().includes(q))
+        .forEach((n) => {
+          const div = document.createElement('div');
+          div.className = 'note-item' + (n.id === currentId ? ' active' : '');
+          div.innerHTML = `<strong>${n.title || 'Sans titre'}</strong><small>${n.updatedAt.slice(0, 10)} ${n.tags ? '• ' + n.tags : ''}</small>`;
+          div.onclick = () => loadNote(n.id);
+          container.appendChild(div);
+        });
+    }
+    document.getElementById('search').addEventListener('input', renderList);
+
+    // Aperçu Markdown + LaTeX
+    function renderPreview() {
+      elPreview.innerHTML = window.marked ? marked.parse(elBody.value) : elBody.value;
+      if (window.renderMathInElement) {
+        renderMathInElement(elPreview, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }] });
+      }
+    }
+
+    document.getElementById('btnPreview').onclick = () => {
+      isPreview = !isPreview;
+      elBody.style.display = isPreview ? 'none' : 'block';
+      elPreview.style.display = isPreview ? 'block' : 'none';
+      document.getElementById('btnPreview').textContent = isPreview ? 'Éditer' : 'Aperçu';
+      if (isPreview) renderPreview();
+    };
+
+    // Dictée vocale continue (fr-FR)
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let rec = null;
+    let isRecording = false;
+    const btnMic = document.getElementById('btnMic');
+    const elInterim = document.getElementById('interim');
+
+    if (SpeechRec) {
+      rec = new SpeechRec();
+      rec.lang = 'fr-FR';
+      rec.continuous = true;
+      rec.interimResults = true;
+
+      rec.onresult = (e) => {
+        let interim = '';
+        let finalChunk = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const txt = e.results[i][0].transcript;
+          if (e.results[i].isFinal) finalChunk += txt;
+          else interim += txt;
+        }
+        elInterim.textContent = interim ? 'En cours : ' + interim : '';
+        if (finalChunk) {
+          const sep = elBody.value && !elBody.value.endsWith('\n') && !elBody.value.endsWith(' ') ? ' ' : '';
+          elBody.value += sep + finalChunk.trim();
+          updateCurrent();
+        }
+      };
+
+      rec.onend = () => {
+        if (isRecording) { try { rec.start(); } catch (_) {} }
+      };
+    }
+
+    btnMic.onclick = () => {
+      if (!rec) {
+        alert("Utilise le bouton micro du clavier de ton téléphone pour dicter directement dans la zone de texte.");
+        return;
+      }
+      isRecording = !isRecording;
+      if (isRecording) {
+        rec.start();
+        btnMic.textContent = 'Stop dictée';
+        btnMic.classList.add('recording');
+      } else {
+        rec.stop();
+        elInterim.textContent = '';
+        btnMic.textContent = 'Dicter';
+        btnMic.classList.remove('recording');
+      }
+    };
+
+    // Export .md direct
+    document.getElementById('btnExport').onclick = () => {
+      const n = notes.find((x) => x.id === currentId);
+      if (!n) return;
+      const md = `---\ntitle: "${n.title}"\ntags: [${n.tags}]\ndate: ${n.updatedAt}\n---\n\n${n.content}`;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
+      a.download = n.filename;
+      a.click();
+    };
+
+    document.getElementById('btnNew').onclick = createNote;
+    document.getElementById('btnDelete').onclick = () => {
+      if (!currentId || !confirm('Supprimer cette note ?')) return;
+      notes = notes.filter((x) => x.id !== currentId);
+      currentId = notes[0]?.id || null;
+      saveLocal();
+      if (currentId) loadNote(currentId);
+      else { elTitle.value = ''; elTags.value = ''; elBody.value = ''; }
+    };
+
+    // Synchronisation GitHub REST API (UTF-8 safe)
+    const toB64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+    const fromB64 = (b) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
+
+    document.getElementById('btnCfg').onclick = () => {
+      const cfg = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
+      document.getElementById('ghRepo').value = cfg.repo || '';
+      document.getElementById('ghToken').value = cfg.token || '';
+      document.getElementById('cfgModal').showModal();
+    };
+
+    document.getElementById('btnSaveCfg').onclick = () => {
+      localStorage.setItem('rn_gh_cfg', JSON.stringify({
+        repo: document.getElementById('ghRepo').value.trim(),
+        token: document.getElementById('ghToken').value.trim()
+      }));
+      document.getElementById('cfgModal').close();
+      elStatus.textContent = 'Configuration GitHub enregistrée.';
+    };
+
+    document.getElementById('btnSync').onclick = async () => {
+      const cfg = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
+      if (!cfg.repo || !cfg.token) { document.getElementById('btnCfg').click(); return; }
+      elStatus.textContent = 'Synchronisation GitHub...';
+      const headers = { Authorization: `Bearer ${cfg.token}`, Accept: 'application/vnd.github+json' };
+
+      try {
+        // 1. Pousser la note courante
+        const n = notes.find((x) => x.id === currentId);
+        if (n) {
+          const path = `notes/${n.filename}`;
+          const url = `https://api.github.com/repos/${cfg.repo}/contents/${path}`;
+          let sha;
+          const check = await fetch(url, { headers });
+          if (check.ok) sha = (await check.json()).sha;
+          const md = `---\ntitle: "${n.title.replace(/"/g, '\\"')}"\ntags: "${n.tags}"\nupdatedAt: "${n.updatedAt}"\nid: "${n.id}"\n---\n\n${n.content}`;
+          await fetch(url, {
+            method: 'PUT',
+            headers,
+            body: JSON.stringify({ message: `Update ${n.filename}`, content: toB64(md), ...(sha ? { sha } : {}) })
+          });
+        }
+
+        // 2. Récupérer les notes distantes
+        const listRes = await fetch(`https://api.github.com/repos/${cfg.repo}/contents/notes`, { headers });
+        if (listRes.ok) {
+          const files = await listRes.json();
+          for (const f of files.filter((x) => x.name.endsWith('.md'))) {
+            const fileRes = await fetch(f.url, { headers });
+            const raw = fromB64((await fileRes.json()).content);
+            const match = raw.match(/^---\n([\s\S]*?)\n---\n\n([\s\S]*)$/);
+            if (match) {
+              const meta = Object.fromEntries(match[1].split('\n').map((l) => {
+                const idx = l.indexOf(':');
+                return [l.slice(0, idx).trim(), l.slice(idx + 1).trim().replace(/^"|"$/g, '')];
+              }));
+              const existing = notes.find((x) => x.id === meta.id);
+              if (!existing || new Date(meta.updatedAt) > new Date(existing.updatedAt)) {
+                const updated = { id: meta.id || f.name, title: meta.title || f.name, tags: meta.tags || '', content: match[2], updatedAt: meta.updatedAt || new Date().toISOString(), filename: f.name };
+                notes = [updated, ...notes.filter((x) => x.id !== updated.id)];
+              }
+            }
+          }
+          saveLocal();
+          if (currentId) loadNote(currentId);
+        }
+        elStatus.textContent = 'Synchronisé avec GitHub à ' + new Date().toLocaleTimeString();
+      } catch (err) {
+        elStatus.textContent = 'Erreur sync : ' + err.message;
+      }
+    };
+
+    if (notes.length === 0) createNote();
+    else loadNote(currentId);
+  </script>
+</body>
+</html>
