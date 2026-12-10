@@ -189,7 +189,8 @@
       <button id="btnAiFormat" class="ai" title="Nettoyer, titrer, tagger et extraire le LaTeX">Structurer (IA)</button>
       <button id="btnUndoAi" style="display:none;">Annuler</button>
       <button id="btnPreview">Aperçu</button>
-      <button id="btnSync">Sync</button>
+      <button id="btnSync" title="Synchronisation bidirectionnelle">Sync</button>
+      <button id="btnPushAll" title="Forcer un git push de toutes les notes locales">Push</button>
       <button id="btnCfg">Config</button>
       <button id="btnUpdate" title="Vider le cache et recharger">MàJ</button>
     </div>
@@ -322,6 +323,10 @@
         <input id="ghSaveImages" type="checkbox" />
         <span>Archiver les photos de notes écrites dans <code>images/</code></span>
       </label>
+      <div style="display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap;">
+        <button type="button" id="btnTestGh" style="font-size:0.78rem;">Tester l'accès GitHub</button>
+        <span id="ghTestResult" style="font-size:0.78rem; color:var(--muted);"></span>
+      </div>
     </div>
 
     <div class="cfg-section">
@@ -369,7 +374,7 @@
 
     document.addEventListener('gesturestart', (e) => e.preventDefault());
 
-    const toB64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+    const toB64 = (s) => { const bytes = new TextEncoder().encode(s); let bin = ''; for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]); return btoa(bin); };
     const fromB64 = (b) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
     const toB64Url = (s) => toB64(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     const fromB64Url = (u) => {
@@ -1877,34 +1882,63 @@ ${bodyTex}
       return `---\ntitle: "${n.title.replace(/"/g, '\\"')}"\ntags: "${n.tags}"\nupdatedAt: "${n.updatedAt}"\nid: "${n.id}"\n---\n\n${n.content}`;
     }
 
-    async function syncGitHub(silent = false) {
+    function normalizeRepo(raw) {
+      return (raw || '')
+        .trim()
+        .replace(/^https?:\/\/github\.com\//i, '')
+        .replace(/\.git$/i, '')
+        .replace(/^\/+|\/+$/g, '');
+    }
+
+    async function syncGitHub(silent = false, forcePushAll = false) {
       const cfg = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
-      if (!cfg.repo || !cfg.token) {
+      const repo = normalizeRepo(cfg.repo);
+      const token = (cfg.token || '').trim();
+
+      if (!repo || !token) {
         if (!silent) document.getElementById('btnCfg').click();
+        return;
+      }
+      if (!repo.includes('/')) {
+        setSyncState('err', 'Dépôt invalide');
+        elStatus.textContent = 'Format dépôt invalide : saisis utilisateur/depot (ex: emilien-cot/mes-notes-prive)';
+        return;
+      }
+      if (forcePushAll && notes.length === 0) {
+        elStatus.textContent = 'Aucune note locale à envoyer (clique d’abord sur + Note).';
         return;
       }
       if (isSyncing) return;
       isSyncing = true;
-      setSyncState('busy', 'Synchro...');
-      if (!silent) elStatus.textContent = 'Synchronisation GitHub...';
+      setSyncState('busy', forcePushAll ? 'Push...' : 'Synchro...');
+      if (!silent) elStatus.textContent = forcePushAll ? `Envoi forcé vers ${repo}...` : `Synchronisation avec ${repo}...`;
 
-      const headers = { Authorization: `Bearer ${cfg.token}`, Accept: 'application/vnd.github+json' };
+      const headers = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' };
 
       try {
+        if (forcePushAll) {
+          notes.forEach((n) => { n.dirty = true; });
+        }
+
         const queuedMedia = await getQueuedMediaFiles();
         for (const item of queuedMedia) {
-          const mUrl = `https://api.github.com/repos/${cfg.repo}/contents/${item.path}`;
+          const mUrl = `https://api.github.com/repos/${repo}/contents/${item.path}`;
           const putMedia = await fetch(mUrl, {
             method: 'PUT',
             headers,
             body: JSON.stringify({ message: `Add ${item.path}`, content: item.base64Data })
           });
-          if (putMedia.ok) await deleteQueuedMediaFile(item.path);
+          if (!putMedia.ok) {
+            const errJson = await putMedia.json().catch(() => ({}));
+            throw new Error(`GitHub média (${putMedia.status}) : ${errJson.message || 'accès refusé'}`);
+          }
+          await deleteQueuedMediaFile(item.path);
         }
 
+        let pushedCount = 0;
         for (const n of notes.filter((x) => x.dirty)) {
           const path = `notes/${n.filename}`;
-          const url = `https://api.github.com/repos/${cfg.repo}/contents/${path}`;
+          const url = `https://api.github.com/repos/${repo}/contents/${path}`;
           const localMd = serializeNoteMd(n);
           let remoteSha = null;
 
@@ -1913,12 +1947,12 @@ ${bodyTex}
             const remoteData = await check.json();
             remoteSha = remoteData.sha;
 
-            if (n.remoteSha && remoteSha !== n.remoteSha) {
+            if (!forcePushAll && n.remoteSha && remoteSha !== n.remoteSha) {
               const remoteMd = fromB64(remoteData.content);
               if (remoteMd.trim() !== localMd.trim()) {
                 const stamp = new Date().toTimeString().slice(0, 5).replace(':', '');
                 const conflictFile = n.filename.replace(/\.md$/, `-conflit-${stamp}.md`);
-                await fetch(`https://api.github.com/repos/${cfg.repo}/contents/notes/${conflictFile}`, {
+                await fetch(`https://api.github.com/repos/${repo}/contents/notes/${conflictFile}`, {
                   method: 'PUT',
                   headers,
                   body: JSON.stringify({ message: `Conflit préservé: ${conflictFile}`, content: toB64(remoteMd) })
@@ -1933,7 +1967,7 @@ ${bodyTex}
             method: 'PUT',
             headers,
             body: JSON.stringify({
-              message: `Update ${n.filename}`,
+              message: `Push ${n.filename}`,
               content: toB64(localMd),
               ...(remoteSha ? { sha: remoteSha } : {})
             })
@@ -1945,9 +1979,10 @@ ${bodyTex}
           const putJson = await putRes.json();
           n.remoteSha = putJson.content?.sha || remoteSha;
           n.dirty = false;
+          pushedCount++;
         }
 
-        const listRes = await fetch(`https://api.github.com/repos/${cfg.repo}/contents/notes`, { headers });
+        const listRes = await fetch(`https://api.github.com/repos/${repo}/contents/notes`, { headers });
         if (listRes.ok) {
           const files = await listRes.json();
           for (const f of files.filter((x) => x.name.endsWith('.md'))) {
@@ -1971,7 +2006,7 @@ ${bodyTex}
           }
         }
 
-        await syncBibtexFile(cfg, headers, !silent);
+        await syncBibtexFile({ ...cfg, repo, token }, headers, !silent || forcePushAll);
 
         saveLocal();
         if (currentId) {
@@ -1984,7 +2019,11 @@ ${bodyTex}
           }
         }
         setSyncState('ok', 'Synchronisé');
-        if (!silent) elStatus.textContent = 'Synchronisé avec GitHub à ' + new Date().toLocaleTimeString();
+        if (!silent) {
+          elStatus.textContent = pushedCount > 0
+            ? `${pushedCount} note(s) poussée(s) sur ${repo} à ${new Date().toLocaleTimeString()}`
+            : `Synchronisé avec ${repo} (0 note modifiée) à ${new Date().toLocaleTimeString()}`;
+        }
       } catch (err) {
         setSyncState('err', 'Erreur sync');
         elStatus.textContent = 'Erreur sync : ' + err.message;
@@ -2012,7 +2051,29 @@ ${bodyTex}
       };
     }
 
-    document.getElementById('btnSync').onclick = () => syncGitHub(false);
+    document.getElementById('btnSync').onclick = () => syncGitHub(false, false);
+    document.getElementById('btnPushAll').onclick = () => syncGitHub(false, true);
+    document.getElementById('btnTestGh').onclick = async () => {
+      const resEl = document.getElementById('ghTestResult');
+      const repo = normalizeRepo(document.getElementById('ghRepo').value);
+      const token = document.getElementById('ghToken').value.trim();
+      if (!repo || !token) { resEl.textContent = 'Renseigne dépôt et token.'; return; }
+      resEl.style.color = 'var(--muted)';
+      resEl.textContent = 'Test en cours...';
+      try {
+        const r = await fetch(`https://api.github.com/repos/${repo}`, {
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' }
+        });
+        const data = await r.json();
+        if (!r.ok) throw new Error(`${r.status} : ${data.message || 'introuvable'}`);
+        if (!data.permissions?.push) throw new Error('Token en lecture seule (active Contents: Read and write)');
+        resEl.style.color = 'var(--ok)';
+        resEl.textContent = `OK (${data.full_name}, écriture autorisée)`;
+      } catch (err) {
+        resEl.style.color = 'var(--danger)';
+        resEl.textContent = err.message;
+      }
+    };
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') syncGitHub(true);
     });
