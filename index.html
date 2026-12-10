@@ -14,6 +14,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
   <style>
     :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --ai: #a855f7; --danger: #ef4444; --ok: #10b981; --warn: #f59e0b; }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
@@ -27,55 +28,113 @@
       touch-action: pan-x pan-y;
       -webkit-text-size-adjust: 100%;
     }
-    body { padding: env(safe-area-inset-top) 14px env(safe-area-inset-bottom); }
-    header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #334155; }
-    .brand { display: flex; align-items: center; gap: 9px; }
-    .app-logo { width: 28px; height: 28px; border-radius: 7px; flex-shrink: 0; }
-    h1 { font-size: 1.05rem; margin: 0; white-space: nowrap; }
-    .sync-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; padding: 4px 9px; border-radius: 999px; background: var(--card); border: 1px solid #334155; color: var(--muted); }
+    body { padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom); }
+    header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #334155; }
+    .brand { display: flex; align-items: center; gap: 8px; }
+    .app-logo { width: 26px; height: 26px; border-radius: 7px; flex-shrink: 0; }
+    h1 { font-size: 1rem; margin: 0; white-space: nowrap; }
+    .sync-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; padding: 4px 8px; border-radius: 999px; background: var(--card); border: 1px solid #334155; color: var(--muted); }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
     .dot.ok { background: var(--ok); }
     .dot.dirty { background: var(--warn); }
     .dot.busy { background: var(--accent); animation: pulse 1s infinite; }
     .dot.err { background: var(--danger); }
     .btn-group { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-    button { background: var(--card); color: var(--text); border: 1px solid #334155; padding: 8px 11px; border-radius: 8px; cursor: pointer; font-size: 0.84rem; font-weight: 600; touch-action: manipulation; }
+    button { background: var(--card); color: var(--text); border: 1px solid #334155; padding: 7px 10px; border-radius: 8px; cursor: pointer; font-size: 0.82rem; font-weight: 600; touch-action: manipulation; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     button.primary { background: var(--accent); color: #0f172a; border: none; }
     button.ai { background: var(--ai); color: #ffffff; border: none; }
     button.recording { background: var(--danger); color: white; border: none; animation: pulse 1.2s infinite; }
     @keyframes pulse { 50% { opacity: 0.55; } }
-    .layout { display: grid; grid-template-columns: 260px 1fr; gap: 14px; margin-top: 14px; height: calc(100vh - 88px); }
-    @media (max-width: 768px) { .layout { grid-template-columns: 1fr; height: auto; } }
-    .sidebar { background: var(--card); border-radius: 12px; padding: 10px; overflow-y: auto; max-height: 82vh; }
+
+    .layout { display: grid; grid-template-columns: 260px 1fr; gap: 14px; margin-top: 12px; height: calc(100vh - 84px); }
+    .sidebar { background: var(--card); border-radius: 12px; padding: 10px; overflow-y: auto; max-height: 84vh; display: flex; flex-direction: column; }
+    .drawer-header { display: none; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+    .drawer-backdrop { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 90; }
+    .drawer-backdrop.open { display: block; }
+    #btnDrawer { display: none; }
+
+    @media (max-width: 768px) {
+      .layout { grid-template-columns: 1fr; height: auto; margin-top: 10px; }
+      #btnDrawer { display: inline-flex; align-items: center; gap: 5px; }
+      .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: 84%;
+        max-width: 310px;
+        max-height: 100vh;
+        border-radius: 0 14px 14px 0;
+        z-index: 100;
+        padding-top: calc(env(safe-area-inset-top) + 12px);
+        transform: translateX(-105%);
+        transition: transform 0.22s ease;
+        box-shadow: 8px 0 24px rgba(0, 0, 0, 0.5);
+      }
+      .sidebar.open { transform: translateX(0); }
+      .drawer-header { display: flex; }
+      textarea { min-height: 46vh; }
+      #preview { min-height: 46vh; }
+    }
+
     .note-item { padding: 10px; border-radius: 8px; cursor: pointer; border-bottom: 1px solid #334155; }
     .note-item.active { background: #334155; }
     .note-item small { color: var(--muted); display: block; margin-top: 4px; }
-    .editor { background: var(--card); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+    .editor { background: var(--card); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
     .meta-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     @media (max-width: 600px) { .meta-row { grid-template-columns: 1fr; } }
-    /* 16px minimum obligatoire pour empêcher le zoom automatique d'iOS Safari au focus */
-    input, textarea, select { width: 100%; background: var(--bg); color: var(--text); border: 1px solid #334155; border-radius: 8px; padding: 9px 10px; font-size: 16px; }
-    textarea { flex: 1; min-height: 270px; resize: vertical; line-height: 1.5; font-family: ui-monospace, monospace; }
-    #preview { flex: 1; min-height: 270px; background: var(--bg); border-radius: 8px; padding: 14px; overflow-y: auto; overflow-x: auto; display: none; line-height: 1.65; word-wrap: break-word; }
+
+    /* 16px minimum obligatoire pour bloquer le zoom auto d'iOS Safari au focus */
+    input, textarea, select { width: 100%; background: var(--bg); color: var(--text); border: 1px solid #334155; border-radius: 8px; padding: 8px 10px; font-size: 16px; }
+    textarea { flex: 1; min-height: 260px; resize: vertical; line-height: 1.5; font-family: ui-monospace, monospace; }
+
+    /* Barre tactile de symboles LaTeX */
+    .latex-bar {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 2px 0;
+      scrollbar-width: none;
+    }
+    .latex-bar::-webkit-scrollbar { display: none; }
+    .latex-key {
+      flex-shrink: 0;
+      background: var(--bg);
+      color: var(--accent);
+      border: 1px solid #334155;
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-family: ui-monospace, monospace;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+    .latex-key:active { background: #334155; }
+
+    #preview { flex: 1; min-height: 260px; background: var(--bg); border-radius: 8px; padding: 14px; overflow-y: auto; overflow-x: auto; display: none; line-height: 1.65; word-wrap: break-word; }
     #preview pre { background: #1e293b; padding: 10px; border-radius: 6px; overflow-x: auto; }
     .wikilink { color: var(--accent); text-decoration: none; border-bottom: 1px dashed var(--accent); font-weight: 600; cursor: pointer; }
     .wikilink.missing { color: var(--warn); border-bottom-color: var(--warn); }
     .backlinks { font-size: 0.8rem; color: var(--muted); border-top: 1px solid #334155; padding-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .backlink-chip { background: var(--bg); border: 1px solid #334155; color: var(--accent); padding: 3px 8px; border-radius: 6px; cursor: pointer; font-size: 0.78rem; }
     #interim { color: var(--accent); font-style: italic; font-size: 0.84rem; min-height: 1.1em; }
-    .status { font-size: 0.8rem; color: var(--muted); }
+    .status { font-size: 0.79rem; color: var(--muted); }
     dialog { background: var(--card); color: var(--text); border: 1px solid #475569; border-radius: 12px; padding: 18px; max-width: 470px; width: 92%; max-height: 90vh; overflow-y: auto; }
     dialog::backdrop { background: rgba(0,0,0,0.65); }
     .cfg-section { border-top: 1px solid #334155; padding-top: 12px; margin-top: 12px; }
     label { font-size: 0.82rem; color: var(--muted); display: block; margin-top: 8px; }
     .chk-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 0.84rem; color: var(--text); }
     .chk-row input { width: auto; }
+    .qr-box { display: none; flex-direction: column; align-items: center; gap: 10px; margin-top: 14px; padding: 14px; background: var(--bg); border: 1px solid #334155; border-radius: 10px; text-align: center; }
+    .qr-box.show { display: flex; }
+    #qrContainer { background: #ffffff; padding: 12px; border-radius: 10px; line-height: 0; }
+    #qrContainer svg { width: 210px; height: 210px; }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">
+      <button id="btnDrawer" title="Ouvrir la liste des notes">Notes (<span id="noteCount">0</span>)</button>
       <img src="./icon-192.png?v=4" alt="Logo" class="app-logo" />
       <h1>Notes de Recherche</h1>
       <span class="sync-pill" id="syncPill" title="État de synchronisation GitHub">
@@ -98,10 +157,16 @@
     </div>
   </header>
 
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+
   <div class="layout">
-    <aside class="sidebar">
+    <aside class="sidebar" id="sidebar">
+      <div class="drawer-header">
+        <strong>Mes notes</strong>
+        <button id="btnCloseDrawer" style="padding:4px 9px;">Fermer</button>
+      </div>
       <input id="search" placeholder="Rechercher titre, tag, contenu..." style="margin-bottom:8px;" />
-      <div id="noteList"></div>
+      <div id="noteList" style="overflow-y:auto; flex:1;"></div>
     </aside>
 
     <main class="editor">
@@ -109,6 +174,23 @@
         <input id="noteTitle" placeholder="Titre de la note de recherche..." />
         <input id="noteTags" placeholder="Tags (ex: mhd, bibliographie, idée)..." />
       </div>
+
+      <!-- Barre tactile de symboles LaTeX & Wikilinks -->
+      <div class="latex-bar" id="latexBar" aria-label="Symboles LaTeX rapides">
+        <button type="button" class="latex-key" data-ins="$$" data-wrap="$" data-offset="1">$…$</button>
+        <button type="button" class="latex-key" data-ins="&#10;$$&#10;&#10;$$&#10;" data-wrap="$$" data-offset="4">$$…$$</button>
+        <button type="button" class="latex-key" data-ins="\frac{}{}" data-wrap="\frac{" data-wrap-end="}{}" data-offset="6">\frac</button>
+        <button type="button" class="latex-key" data-ins="\partial " data-offset="9">\partial</button>
+        <button type="button" class="latex-key" data-ins="\nabla " data-offset="7">\nabla</button>
+        <button type="button" class="latex-key" data-ins="\mathbf{}" data-wrap="\mathbf{" data-wrap-end="}" data-offset="8">\mathbf</button>
+        <button type="button" class="latex-key" data-ins="\vec{}" data-wrap="\vec{" data-wrap-end="}" data-offset="5">\vec</button>
+        <button type="button" class="latex-key" data-ins="\int_{}^{}" data-offset="6">\int</button>
+        <button type="button" class="latex-key" data-ins="\sum_{}^{}" data-offset="6">\sum</button>
+        <button type="button" class="latex-key" data-ins="_{}" data-offset="2">_{}</button>
+        <button type="button" class="latex-key" data-ins="^{}" data-offset="2">^{}</button>
+        <button type="button" class="latex-key" data-ins="[[]]" data-wrap="[[" data-wrap-end="]]" data-offset="2">[[Lien]]</button>
+      </div>
+
       <div id="interim"></div>
       <textarea id="noteBody" placeholder="Écris, dicte, photographie une équation ou lie une note avec [[Titre]]..."></textarea>
       <div id="preview"></div>
@@ -136,7 +218,7 @@
     </div>
   </dialog>
 
-  <!-- Modale Configuration -->
+  <!-- Modale Configuration + QR Code -->
   <dialog id="cfgModal">
     <h3 style="margin:0 0 8px;">Configuration</h3>
 
@@ -172,9 +254,21 @@
       <input id="whisperKey" type="password" placeholder="gsk_... (laisser vide = réutilise clé Groq ou micro navigateur)" />
     </div>
 
-    <div class="btn-group" style="justify-content:flex-end; margin-top:16px;">
-      <button onclick="document.getElementById('cfgModal').close()">Fermer</button>
-      <button id="btnSaveCfg" class="primary">Enregistrer</button>
+    <div class="qr-box" id="qrBox">
+      <div style="font-size:0.82rem; color:var(--text);">
+        <strong>Scanner avec le téléphone</strong><br />
+        <span style="color:var(--muted);">Transfère dépôt + clés API localement sans serveur tiers.</span>
+      </div>
+      <div id="qrContainer"></div>
+      <button type="button" id="btnCopyCfgLink" style="font-size:0.78rem;">Copier le lien de transfert</button>
+    </div>
+
+    <div class="btn-group" style="justify-content:space-between; margin-top:16px;">
+      <button type="button" id="btnGenQr" style="color:var(--accent);">QR Config</button>
+      <div class="btn-group">
+        <button onclick="document.getElementById('cfgModal').close()">Fermer</button>
+        <button id="btnSaveCfg" class="primary">Enregistrer</button>
+      </div>
     </div>
   </dialog>
 
@@ -185,6 +279,61 @@
 
     // Bloque le pincement multi-touch sur iOS Safari
     document.addEventListener('gesturestart', (e) => e.preventDefault());
+
+    // Encodage UTF-8 Base64 URL-safe
+    const toB64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+    const fromB64 = (b) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
+    const toB64Url = (s) => toB64(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const fromB64Url = (u) => {
+      let b = u.replace(/-/g, '+').replace(/_/g, '/');
+      while (b.length % 4) b += '=';
+      return fromB64(b);
+    };
+
+    // Import automatique de la configuration depuis #cfg=... (QR Code)
+    let importedViaQr = false;
+    (function checkHashConfig() {
+      const hash = window.location.hash || '';
+      const m = hash.match(/cfg=([A-Za-z0-9\-_]+)/);
+      if (!m) return;
+      try {
+        const d = JSON.parse(fromB64Url(m[1]));
+        if (d.r || d.t) {
+          localStorage.setItem('rn_gh_cfg', JSON.stringify({
+            repo: d.r || '',
+            token: d.t || '',
+            saveAudio: !!d.a
+          }));
+        }
+        if (d.p || d.k || d.u) {
+          localStorage.setItem('rn_ai_cfg', JSON.stringify({
+            provider: d.p || 'gemini',
+            key: d.k || '',
+            url: d.u || ''
+          }));
+        }
+        if (d.w !== undefined) {
+          localStorage.setItem('rn_whisper_key', d.w || '');
+        }
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        importedViaQr = true;
+      } catch (_) {}
+    })();
+
+    // Gestion du tiroir mobile
+    const sidebar = document.getElementById('sidebar');
+    const drawerBackdrop = document.getElementById('drawerBackdrop');
+    function openDrawer() {
+      sidebar.classList.add('open');
+      drawerBackdrop.classList.add('open');
+    }
+    function closeDrawer() {
+      sidebar.classList.remove('open');
+      drawerBackdrop.classList.remove('open');
+    }
+    document.getElementById('btnDrawer').onclick = openDrawer;
+    document.getElementById('btnCloseDrawer').onclick = closeDrawer;
+    drawerBackdrop.onclick = closeDrawer;
 
     // Purge totale du cache et rechargement forcé
     document.getElementById('btnUpdate').onclick = async () => {
@@ -255,6 +404,36 @@
     const elStatus = document.getElementById('status');
     const btnUndoAi = document.getElementById('btnUndoAi');
 
+    // Barre tactile de symboles LaTeX
+    document.getElementById('latexBar').addEventListener('click', (e) => {
+      const btn = e.target.closest('.latex-key');
+      if (!btn) return;
+      if (isPreview) document.getElementById('btnPreview').click();
+
+      const start = elBody.selectionStart ?? elBody.value.length;
+      const end = elBody.selectionEnd ?? elBody.value.length;
+      const selected = elBody.value.slice(start, end);
+
+      let inserted = '';
+      let cursorPos = start;
+
+      if (selected && btn.dataset.wrap) {
+        const prefix = btn.dataset.wrap;
+        const suffix = btn.dataset.wrapEnd ?? btn.dataset.wrap;
+        inserted = prefix + selected + suffix;
+        cursorPos = start + inserted.length;
+      } else {
+        inserted = btn.dataset.ins;
+        const offset = Number(btn.dataset.offset ?? inserted.length);
+        cursorPos = start + offset;
+      }
+
+      elBody.value = elBody.value.slice(0, start) + inserted + elBody.value.slice(end);
+      elBody.focus();
+      elBody.setSelectionRange(cursorPos, cursorPos);
+      updateCurrent();
+    });
+
     function setSyncState(state, text) {
       const dot = document.getElementById('syncDot');
       dot.className = 'dot ' + (state || '');
@@ -316,6 +495,7 @@
       if (isPreview) renderPreview();
       renderList();
       renderBacklinks();
+      closeDrawer();
     }
 
     function updateCurrent() {
@@ -337,6 +517,7 @@
     [elTitle, elTags, elBody].forEach((el) => el.addEventListener('input', updateCurrent));
 
     function renderList() {
+      document.getElementById('noteCount').textContent = String(notes.length);
       const q = document.getElementById('search').value.toLowerCase();
       const container = document.getElementById('noteList');
       container.innerHTML = '';
@@ -981,7 +1162,7 @@ ${bodyTex}
       else { elTitle.value = ''; elTags.value = ''; elBody.value = ''; }
     };
 
-    // Modale Configuration
+    // Modale Configuration + QR Code
     const elAiProvider = document.getElementById('aiProvider');
     const toggleCustomUrl = () => {
       const show = elAiProvider.value === 'custom';
@@ -989,6 +1170,46 @@ ${bodyTex}
       document.getElementById('aiUrl').style.display = show ? 'block' : 'none';
     };
     elAiProvider.addEventListener('change', toggleCustomUrl);
+
+    function buildConfigShareUrl() {
+      const payload = {
+        r: document.getElementById('ghRepo').value.trim(),
+        t: document.getElementById('ghToken').value.trim(),
+        a: document.getElementById('ghSaveAudio').checked ? 1 : 0,
+        p: elAiProvider.value,
+        k: document.getElementById('aiKey').value.trim(),
+        u: document.getElementById('aiUrl').value.trim(),
+        w: document.getElementById('whisperKey').value.trim()
+      };
+      const encoded = toB64Url(JSON.stringify(payload));
+      return `${window.location.origin}${window.location.pathname}#cfg=${encoded}`;
+    }
+
+    document.getElementById('btnGenQr').onclick = () => {
+      const shareUrl = buildConfigShareUrl();
+      const qrBox = document.getElementById('qrBox');
+      const qrContainer = document.getElementById('qrContainer');
+      if (typeof window.qrcode !== 'function') {
+        alert('Générateur QR indisponible hors ligne. Recharge la page une fois connecté.');
+        return;
+      }
+      const qr = window.qrcode(0, 'L');
+      qr.addData(shareUrl);
+      qr.make();
+      qrContainer.innerHTML = qr.createSvgTag(4, 2);
+      qrBox.classList.add('show');
+    };
+
+    document.getElementById('btnCopyCfgLink').onclick = async () => {
+      const shareUrl = buildConfigShareUrl();
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        document.getElementById('btnCopyCfgLink').textContent = 'Lien copié !';
+        setTimeout(() => { document.getElementById('btnCopyCfgLink').textContent = 'Copier le lien de transfert'; }, 2000);
+      } catch (_) {
+        prompt('Copie ce lien :', shareUrl);
+      }
+    };
 
     document.getElementById('btnCfg').onclick = () => {
       const ghCfg = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
@@ -1000,6 +1221,7 @@ ${bodyTex}
       document.getElementById('aiKey').value = aiCfg.key || '';
       document.getElementById('aiUrl').value = aiCfg.url || '';
       document.getElementById('whisperKey').value = localStorage.getItem('rn_whisper_key') || '';
+      document.getElementById('qrBox').classList.remove('show');
       toggleCustomUrl();
       document.getElementById('cfgModal').showModal();
     };
@@ -1022,9 +1244,6 @@ ${bodyTex}
     };
 
     // Synchronisation GitHub avec détection de conflits SHA + upload audio
-    const toB64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
-    const fromB64 = (b) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
-
     function serializeNoteMd(n) {
       return `---\ntitle: "${n.title.replace(/"/g, '\\"')}"\ntags: "${n.tags}"\nupdatedAt: "${n.updatedAt}"\nid: "${n.id}"\n---\n\n${n.content}`;
     }
@@ -1167,10 +1386,12 @@ ${bodyTex}
     window.addEventListener('online', () => syncGitHub(true));
 
     if (notes.length === 0) createNote();
-    else {
-      loadNote(currentId);
-      syncGitHub(true);
+    else loadNote(currentId);
+
+    if (importedViaQr) {
+      elStatus.textContent = 'Configuration importée via QR Code !';
     }
+    syncGitHub(true);
   </script>
 </body>
 </html>
