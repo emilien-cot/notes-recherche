@@ -85,11 +85,9 @@
     .meta-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     @media (max-width: 600px) { .meta-row { grid-template-columns: 1fr; } }
 
-    /* 16px minimum obligatoire pour bloquer le zoom auto d'iOS Safari au focus */
     input, textarea, select { width: 100%; background: var(--bg); color: var(--text); border: 1px solid #334155; border-radius: 8px; padding: 8px 10px; font-size: 16px; }
     textarea { flex: 1; min-height: 260px; resize: vertical; line-height: 1.5; font-family: ui-monospace, monospace; }
 
-    /* Barre tactile de symboles LaTeX */
     .latex-bar {
       display: flex;
       gap: 6px;
@@ -146,8 +144,8 @@
       <button id="btnNew">+ Note</button>
       <button id="btnRef">+ arXiv / DOI</button>
       <button id="btnMic" class="primary">Dicter</button>
-      <button id="btnPhoto" title="Extraire le LaTeX depuis une photo de tableau ou brouillon">Photo &rarr; LaTeX</button>
-      <input id="photoInput" type="file" accept="image/*" capture="environment" hidden />
+      <button id="btnPhoto" title="Prendre en photo ou importer des notes manuscrites / tableau">Photo (OCR)</button>
+      <input id="photoInput" type="file" accept="image/*" hidden />
       <button id="btnAiFormat" class="ai" title="Nettoyer, titrer, tagger et extraire le LaTeX">Structurer (IA)</button>
       <button id="btnUndoAi" style="display:none;">Annuler IA</button>
       <button id="btnPreview">Aperçu</button>
@@ -175,7 +173,6 @@
         <input id="noteTags" placeholder="Tags (ex: mhd, bibliographie, idée)..." />
       </div>
 
-      <!-- Barre tactile de symboles LaTeX & Wikilinks -->
       <div class="latex-bar" id="latexBar" aria-label="Symboles LaTeX rapides">
         <button type="button" class="latex-key" data-ins="$$" data-wrap="$" data-offset="1">$…$</button>
         <button type="button" class="latex-key" data-ins="&#10;$$&#10;&#10;$$&#10;" data-wrap="$$" data-offset="4">$$…$$</button>
@@ -192,7 +189,7 @@
       </div>
 
       <div id="interim"></div>
-      <textarea id="noteBody" placeholder="Écris, dicte, photographie une équation ou lie une note avec [[Titre]]..."></textarea>
+      <textarea id="noteBody" placeholder="Écris, dicte, photographie une note écrite ou lie une note avec [[Titre]]..."></textarea>
       <div id="preview"></div>
       <div id="backlinksBox" class="backlinks" style="display:none;"></div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
@@ -230,12 +227,16 @@
       <input id="ghToken" type="password" placeholder="github_pat_..." />
       <label class="chk-row">
         <input id="ghSaveAudio" type="checkbox" />
-        <span>Sauvegarder aussi les enregistrements audio dans <code>audio/</code> sur GitHub</span>
+        <span>Archiver les enregistrements vocaux dans <code>audio/</code></span>
+      </label>
+      <label class="chk-row">
+        <input id="ghSaveImages" type="checkbox" />
+        <span>Archiver les photos de notes écrites dans <code>images/</code></span>
       </label>
     </div>
 
     <div class="cfg-section">
-      <strong style="font-size:0.9rem; color:var(--ai);">2. Structuration IA &amp; Photo &rarr; LaTeX</strong>
+      <strong style="font-size:0.9rem; color:var(--ai);">2. Structuration IA &amp; Photo (OCR)</strong>
       <label>Fournisseur API (Texte + Vision)</label>
       <select id="aiProvider">
         <option value="gemini">Google Gemini 2.5 Flash (clé gratuite AI Studio)</option>
@@ -277,10 +278,8 @@
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
 
-    // Bloque le pincement multi-touch sur iOS Safari
     document.addEventListener('gesturestart', (e) => e.preventDefault());
 
-    // Encodage UTF-8 Base64 URL-safe
     const toB64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
     const fromB64 = (b) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
     const toB64Url = (s) => toB64(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -290,7 +289,7 @@
       return fromB64(b);
     };
 
-    // Import automatique de la configuration depuis #cfg=... (QR Code)
+    // Import configuration depuis QR Code (#cfg=...)
     let importedViaQr = false;
     (function checkHashConfig() {
       const hash = window.location.hash || '';
@@ -302,7 +301,8 @@
           localStorage.setItem('rn_gh_cfg', JSON.stringify({
             repo: d.r || '',
             token: d.t || '',
-            saveAudio: !!d.a
+            saveAudio: !!d.a,
+            saveImages: !!d.i
           }));
         }
         if (d.p || d.k || d.u) {
@@ -320,22 +320,16 @@
       } catch (_) {}
     })();
 
-    // Gestion du tiroir mobile
+    // Tiroir mobile
     const sidebar = document.getElementById('sidebar');
     const drawerBackdrop = document.getElementById('drawerBackdrop');
-    function openDrawer() {
-      sidebar.classList.add('open');
-      drawerBackdrop.classList.add('open');
-    }
-    function closeDrawer() {
-      sidebar.classList.remove('open');
-      drawerBackdrop.classList.remove('open');
-    }
+    function openDrawer() { sidebar.classList.add('open'); drawerBackdrop.classList.add('open'); }
+    function closeDrawer() { sidebar.classList.remove('open'); drawerBackdrop.classList.remove('open'); }
     document.getElementById('btnDrawer').onclick = openDrawer;
     document.getElementById('btnCloseDrawer').onclick = closeDrawer;
     drawerBackdrop.onclick = closeDrawer;
 
-    // Purge totale du cache et rechargement forcé
+    // Purge totale du cache
     document.getElementById('btnUpdate').onclick = async () => {
       document.getElementById('status').textContent = 'Nettoyage du cache...';
       try {
@@ -352,26 +346,26 @@
       }
     };
 
-    // IndexedDB minimaliste pour la file d'attente audio GitHub
-    function openAudioDB() {
+    // File d'attente IndexedDB unifiée pour audio/ et images/
+    function openMediaDB() {
       return new Promise((resolve, reject) => {
-        const req = indexedDB.open('rn_audio_db', 1);
-        req.onupgradeneeded = () => req.result.createObjectStore('files', { keyPath: 'filename' });
+        const req = indexedDB.open('rn_media_db', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('files', { keyPath: 'path' });
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
     }
-    async function queueAudioFile(filename, base64Data) {
-      const db = await openAudioDB();
+    async function queueMediaFile(path, base64Data) {
+      const db = await openMediaDB();
       return new Promise((resolve, reject) => {
         const tx = db.transaction('files', 'readwrite');
-        tx.objectStore('files').put({ filename, base64Data });
+        tx.objectStore('files').put({ path, base64Data });
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });
     }
-    async function getQueuedAudioFiles() {
-      const db = await openAudioDB();
+    async function getQueuedMediaFiles() {
+      const db = await openMediaDB();
       return new Promise((resolve, reject) => {
         const tx = db.transaction('files', 'readonly');
         const req = tx.objectStore('files').getAll();
@@ -379,11 +373,11 @@
         req.onerror = () => reject(req.error);
       });
     }
-    async function deleteQueuedAudioFile(filename) {
-      const db = await openAudioDB();
+    async function deleteQueuedMediaFile(path) {
+      const db = await openMediaDB();
       return new Promise((resolve, reject) => {
         const tx = db.transaction('files', 'readwrite');
-        tx.objectStore('files').delete(filename);
+        tx.objectStore('files').delete(path);
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });
@@ -404,7 +398,7 @@
     const elStatus = document.getElementById('status');
     const btnUndoAi = document.getElementById('btnUndoAi');
 
-    // Barre tactile de symboles LaTeX
+    // Barre tactile LaTeX
     document.getElementById('latexBar').addEventListener('click', (e) => {
       const btn = e.target.closest('.latex-key');
       if (!btn) return;
@@ -537,7 +531,7 @@
       return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
-    // Rétroliens (Backlinks)
+    // Rétroliens
     function renderBacklinks() {
       const box = document.getElementById('backlinksBox');
       const cur = notes.find((x) => x.id === currentId);
@@ -560,7 +554,7 @@
       });
     }
 
-    // Aperçu Markdown + KaTeX + Wikilinks [[...]]
+    // Aperçu Markdown + KaTeX + Wikilinks
     function enhanceWikilinks(rootEl) {
       const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT);
       const textNodes = [];
@@ -715,14 +709,14 @@ Règles :
       }
     };
 
-    // Photo de tableau / brouillon -> LaTeX (Vision)
-    const VISION_PROMPT = `Tu es un expert en transcription scientifique (physique, astrophysique, mathématiques).
-Extrais fidèlement tout le texte et toutes les formules mathématiques présents sur cette image (tableau blanc, feuille manuscrite ou document).
+    // Photo de notes écrites / tableau / cahier -> Markdown + LaTeX (Vision OCR)
+    const VISION_PROMPT = `Tu es un assistant expert en transcription de notes manuscrites et scientifiques (physique, astrophysique, mathématiques, cours, brouillons).
+Transcris fidèlement l'intégralité du texte écrit à la main ou imprimé ainsi que toutes les formules mathématiques et schémas annotés présents sur cette image.
 Règles :
-1. Utilise le format Markdown propre.
+1. Restitue la structure logique en Markdown propre (titres ##, sous-titres ###, listes à puces, mise en gras des définitions).
 2. Écris toutes les variables et formules en ligne avec $...$ et les équations isolées avec $$...$$.
-3. Vérifie la cohérence dimensionnelle et notationnelle des symboles (vecteurs, dérivées partielles, indices).
-4. Retourne uniquement le contenu Markdown/LaTeX extrait sans commentaire superflu.`;
+3. Si un passage manuscrit est partiellement illisible, indique-le entre crochets [illisible] sans inventer de contenu.
+4. Retourne uniquement le contenu Markdown/LaTeX transcrit sans phrase d'introduction.`;
 
     document.getElementById('btnPhoto').onclick = () => {
       const aiCfg = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
@@ -733,7 +727,7 @@ Règles :
       document.getElementById('photoInput').click();
     };
 
-    function compressImageToBase64(file, maxWidth = 1600) {
+    function compressImageToBase64(file, maxWidth = 1800) {
       return new Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => {
@@ -742,7 +736,7 @@ Règles :
           canvas.width = Math.round(img.width * scale);
           canvas.height = Math.round(img.height * scale);
           canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
           resolve({ dataUrl, base64: dataUrl.split(',')[1] });
         };
         img.onerror = reject;
@@ -756,15 +750,25 @@ Règles :
       if (!file) return;
 
       const aiCfg = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
+      const ghCfg = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
       const btn = document.getElementById('btnPhoto');
       btn.disabled = true;
-      btn.textContent = 'Lecture image...';
-      elStatus.textContent = 'Extraction LaTeX depuis la photo...';
+      btn.textContent = 'Lecture note...';
+      elStatus.textContent = 'Transcription de la note manuscrite...';
 
       try {
         const { dataUrl, base64 } = await compressImageToBase64(file);
-        let extracted = '';
 
+        // Archivage optionnel de la photo originale dans images/ sur GitHub
+        let imgRefNote = '';
+        if (ghCfg.saveImages && ghCfg.repo && ghCfg.token) {
+          const imgPath = `images/${new Date().toISOString().replace(/[:.]/g, '-')}.jpg`;
+          await queueMediaFile(imgPath, base64);
+          imgRefNote = `\n\n> Scan manuscrit : \`${imgPath}\``;
+          scheduleAutoSync();
+        }
+
+        let extracted = '';
         if (aiCfg.provider === 'gemini' || !aiCfg.provider) {
           const res = await fetch(
             `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(aiCfg.key)}`,
@@ -813,23 +817,31 @@ Règles :
           extracted = data.choices?.[0]?.message?.content || '';
         }
 
-        if (!extracted.trim()) throw new Error('Aucun texte détecté sur l’image');
+        if (!extracted.trim()) throw new Error('Aucun texte détecté sur la photo');
 
         lastRawBackup = elBody.value;
+        const cleanText = extracted.trim();
         const sep = elBody.value.trim() ? '\n\n' : '';
-        elBody.value += sep + extracted.trim();
+        elBody.value += sep + cleanText + imgRefNote;
+
+        // Auto-titre depuis le premier titre Markdown détecté si la note est neuve
+        if (!elTitle.value.trim() || elTitle.value.trim() === 'Nouvelle note') {
+          const hMatch = cleanText.match(/^#{1,3}\s+(.+)$/m);
+          if (hMatch) elTitle.value = hMatch[1].replace(/[*`$]/g, '').trim().slice(0, 70);
+        }
+
         updateCurrent();
         btnUndoAi.style.display = 'inline-block';
 
         if (!isPreview) document.getElementById('btnPreview').click();
         else renderPreview();
 
-        elStatus.textContent = 'Formules extraites depuis la photo.';
+        elStatus.textContent = 'Note écrite transcrite avec succès.';
       } catch (err) {
         elStatus.textContent = 'Erreur Photo : ' + err.message;
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Photo → LaTeX';
+        btn.textContent = 'Photo (OCR)';
       }
     };
 
@@ -896,10 +908,10 @@ Règles :
                 const ghCfg = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
                 let audioRefNote = '';
                 if (ghCfg.saveAudio && ghCfg.repo && ghCfg.token) {
-                  const audioFilename = `${new Date().toISOString().replace(/[:.]/g, '-')}.${ext}`;
+                  const audioPath = `audio/${new Date().toISOString().replace(/[:.]/g, '-')}.${ext}`;
                   const b64 = await blobToBase64(blob);
-                  await queueAudioFile(audioFilename, b64);
-                  audioRefNote = `\n\n> Audio : \`audio/${audioFilename}\``;
+                  await queueMediaFile(audioPath, b64);
+                  audioRefNote = `\n\n> Audio : \`${audioPath}\``;
                   scheduleAutoSync();
                 }
 
@@ -1064,7 +1076,7 @@ Règles :
       }
     };
 
-    // Exports (.md et .tex compilable)
+    // Exports (.md et .tex)
     document.getElementById('btnExportMd').onclick = () => {
       const n = notes.find((x) => x.id === currentId);
       if (!n) return;
@@ -1176,6 +1188,7 @@ ${bodyTex}
         r: document.getElementById('ghRepo').value.trim(),
         t: document.getElementById('ghToken').value.trim(),
         a: document.getElementById('ghSaveAudio').checked ? 1 : 0,
+        i: document.getElementById('ghSaveImages').checked ? 1 : 0,
         p: elAiProvider.value,
         k: document.getElementById('aiKey').value.trim(),
         u: document.getElementById('aiUrl').value.trim(),
@@ -1217,6 +1230,7 @@ ${bodyTex}
       document.getElementById('ghRepo').value = ghCfg.repo || '';
       document.getElementById('ghToken').value = ghCfg.token || '';
       document.getElementById('ghSaveAudio').checked = !!ghCfg.saveAudio;
+      document.getElementById('ghSaveImages').checked = !!ghCfg.saveImages;
       elAiProvider.value = aiCfg.provider || 'gemini';
       document.getElementById('aiKey').value = aiCfg.key || '';
       document.getElementById('aiUrl').value = aiCfg.url || '';
@@ -1230,7 +1244,8 @@ ${bodyTex}
       localStorage.setItem('rn_gh_cfg', JSON.stringify({
         repo: document.getElementById('ghRepo').value.trim(),
         token: document.getElementById('ghToken').value.trim(),
-        saveAudio: document.getElementById('ghSaveAudio').checked
+        saveAudio: document.getElementById('ghSaveAudio').checked,
+        saveImages: document.getElementById('ghSaveImages').checked
       }));
       localStorage.setItem('rn_ai_cfg', JSON.stringify({
         provider: elAiProvider.value,
@@ -1243,7 +1258,7 @@ ${bodyTex}
       scheduleAutoSync();
     };
 
-    // Synchronisation GitHub avec détection de conflits SHA + upload audio
+    // Synchronisation GitHub avec détection de conflits SHA + upload médias (audio/ et images/)
     function serializeNoteMd(n) {
       return `---\ntitle: "${n.title.replace(/"/g, '\\"')}"\ntags: "${n.tags}"\nupdatedAt: "${n.updatedAt}"\nid: "${n.id}"\n---\n\n${n.content}`;
     }
@@ -1262,15 +1277,15 @@ ${bodyTex}
       const headers = { Authorization: `Bearer ${cfg.token}`, Accept: 'application/vnd.github+json' };
 
       try {
-        const queuedAudios = await getQueuedAudioFiles();
-        for (const item of queuedAudios) {
-          const aUrl = `https://api.github.com/repos/${cfg.repo}/contents/audio/${item.filename}`;
-          const putAudio = await fetch(aUrl, {
+        const queuedMedia = await getQueuedMediaFiles();
+        for (const item of queuedMedia) {
+          const mUrl = `https://api.github.com/repos/${cfg.repo}/contents/${item.path}`;
+          const putMedia = await fetch(mUrl, {
             method: 'PUT',
             headers,
-            body: JSON.stringify({ message: `Add audio ${item.filename}`, content: item.base64Data })
+            body: JSON.stringify({ message: `Add ${item.path}`, content: item.base64Data })
           });
-          if (putAudio.ok) await deleteQueuedAudioFile(item.filename);
+          if (putMedia.ok) await deleteQueuedMediaFile(item.path);
         }
 
         for (const n of notes.filter((x) => x.dirty)) {
