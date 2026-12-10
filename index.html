@@ -1938,11 +1938,13 @@ ${bodyTex}
               ...(remoteSha ? { sha: remoteSha } : {})
             })
           });
-          if (putRes.ok) {
-            const putJson = await putRes.json();
-            n.remoteSha = putJson.content?.sha || remoteSha;
-            n.dirty = false;
+          if (!putRes.ok) {
+            const errJson = await putRes.json().catch(() => ({}));
+            throw new Error(`GitHub (${putRes.status}) : ${errJson.message || 'accès refusé ou dépôt introuvable'}`);
           }
+          const putJson = await putRes.json();
+          n.remoteSha = putJson.content?.sha || remoteSha;
+          n.dirty = false;
         }
 
         const listRes = await fetch(`https://api.github.com/repos/${cfg.repo}/contents/notes`, { headers });
