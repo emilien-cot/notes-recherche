@@ -53,7 +53,7 @@
     .drawer-header { display: none; justify-content: space-between; align-items: center; padding-bottom: 8px; border-bottom: 1px solid #334155; }
     .drawer-backdrop { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 90; }
     .drawer-backdrop.open { display: block; }
-    #btnDrawer { display: none; }
+    #btnDrawer { display: none; white-space: nowrap; }
 
     @media (max-width: 768px) {
       .layout { grid-template-columns: 1fr; height: auto; margin-top: 10px; }
@@ -1459,8 +1459,12 @@ Règles :
       if (groqKey && navigator.mediaDevices?.getUserMedia) {
         if (!isRecording) {
           try {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((m) => MediaRecorder.isTypeSupported(m)) || '';
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+            const isApple = /iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent);
+            const candidates = isApple
+              ? ['audio/mp4', 'audio/aac', 'audio/webm;codecs=opus', 'audio/webm']
+              : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
+            const mime = candidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
             mediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
             audioChunks = [];
             mediaRecorder.ondataavailable = (ev) => { if (ev.data.size > 0) audioChunks.push(ev.data); };
@@ -1472,9 +1476,10 @@ Règles :
               btnMic.disabled = true;
 
               try {
-                const actualMime = mediaRecorder.mimeType || 'audio/webm';
-                const ext = actualMime.includes('mp4') ? 'm4a' : 'webm';
+                const actualMime = mediaRecorder.mimeType || mime || 'audio/mp4';
+                const ext = actualMime.includes('mp4') || actualMime.includes('aac') ? 'm4a' : 'webm';
                 const blob = new Blob(audioChunks, { type: actualMime });
+                if (blob.size < 1000) throw new Error('Audio vide ou micro muet');
 
                 const ghCfg = JSON.parse(localStorage.getItem('rn_gh_cfg') || '{}');
                 let audioRefNote = '';
@@ -1488,9 +1493,10 @@ Règles :
 
                 const form = new FormData();
                 form.append('file', blob, `dictation.${ext}`);
-                form.append('model', 'whisper-large-v3-turbo');
+                form.append('model', 'whisper-large-v3');
                 form.append('language', 'fr');
-                form.append('prompt', 'Notes de recherche en physique, astrophysique, magnétohydrodynamique, équations de Navier-Stokes, Alfvén, Hamiltonien, tenseurs.');
+                form.append('temperature', '0');
+                form.append('prompt', 'Note de recherche scientifique en français sur la physique, l’astrophysique et la magnétohydrodynamique.');
 
                 const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
                   method: 'POST',
@@ -1515,7 +1521,7 @@ Règles :
               }
             };
 
-            mediaRecorder.start();
+            mediaRecorder.start(250);
             isRecording = true;
             recSeconds = 0;
             btnMic.textContent = 'Stop (00:00)';
