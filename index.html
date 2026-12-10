@@ -53,7 +53,7 @@
     .drawer-header { display: none; justify-content: space-between; align-items: center; padding-bottom: 8px; border-bottom: 1px solid #334155; }
     .drawer-backdrop { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 90; }
     .drawer-backdrop.open { display: block; }
-    #btnDrawer { display: none; white-space: nowrap; }
+    #btnDrawer { display: none; white-space: nowrap; flex-shrink: 0; }
 
     @media (max-width: 768px) {
       .layout { grid-template-columns: 1fr; height: auto; margin-top: 10px; }
@@ -172,7 +172,7 @@
 <body>
   <header>
     <div class="brand">
-      <button id="btnDrawer" title="Ouvrir la liste des notes">Notes (<span id="noteCount">0</span>)</button>
+      <button id="btnDrawer" title="Ouvrir la liste des notes"><span>Notes (<span id="noteCount">0</span>)</span></button>
       <img src="./icon-192.png?v=4" alt="Logo" class="app-logo" />
       <h1>Notes de Recherche</h1>
       <span class="sync-pill" id="syncPill" title="État de synchronisation GitHub">
@@ -328,7 +328,7 @@
       <strong style="font-size:0.9rem; color:var(--ai);">2. IA Scientifique (Structuration, Linter, Code, PDF, OCR)</strong>
       <label>Fournisseur API (Texte + Vision)</label>
       <select id="aiProvider">
-        <option value="gemini">Google Gemini 2.5 Flash (clé gratuite AI Studio)</option>
+        <option value="gemini">Google Gemini 3.5 Flash-Lite (clé gratuite AI Studio)</option>
         <option value="groq">Groq (Llama 3.3 + Llama 4 Scout Vision)</option>
         <option value="custom">Endpoint personnalisé (Worker / Ollama)</option>
       </select>
@@ -509,7 +509,7 @@
 
       if (aiCfg.provider === 'gemini' || !aiCfg.provider) {
         const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(aiCfg.key)}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(aiCfg.key)}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1346,7 +1346,7 @@ Règles :
         let extracted = '';
         if (aiCfg.provider === 'gemini' || !aiCfg.provider) {
           const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(aiCfg.key)}`,
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(aiCfg.key)}`,
             {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
