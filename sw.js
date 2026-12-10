@@ -1,4 +1,4 @@
-const CACHE_NAME = 'notes-recherche-v6';
+const CACHE_NAME = 'notes-recherche-v7';
 const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png?v=4', './icon-512.png?v=4'];
 
 self.addEventListener('install', (e) => {
@@ -23,6 +23,6 @@ self.addEventListener('fetch', (e) => {
         caches.open(CACHE_NAME).then((c) => c.put(e.request, copy));
         return res;
       })
-      .catch(() => caches.match(e.request))
+      .catch(() => caches.match(e.request, { ignoreSearch: true }))
   );
 });

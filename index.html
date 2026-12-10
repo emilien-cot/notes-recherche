@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
   <title>Notes de Recherche</title>
-  <link rel="manifest" href="./manifest.json?v=4" />
+  <link rel="manifest" href="./manifest.json?v=7" />
   <link rel="icon" type="image/png" href="./icon-192.png?v=4" />
   <link rel="apple-touch-icon" href="./icon-192.png?v=4" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
@@ -15,6 +15,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <style>
     :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --ai: #a855f7; --danger: #ef4444; --ok: #10b981; --warn: #f59e0b; }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
@@ -47,9 +48,9 @@
     button.recording { background: var(--danger); color: white; border: none; animation: pulse 1.2s infinite; }
     @keyframes pulse { 50% { opacity: 0.55; } }
 
-    .layout { display: grid; grid-template-columns: 260px 1fr; gap: 14px; margin-top: 12px; height: calc(100vh - 84px); }
-    .sidebar { background: var(--card); border-radius: 12px; padding: 10px; overflow-y: auto; max-height: 84vh; display: flex; flex-direction: column; }
-    .drawer-header { display: none; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+    .layout { display: grid; grid-template-columns: 270px 1fr; gap: 14px; margin-top: 12px; height: calc(100vh - 84px); }
+    .sidebar { background: var(--card); border-radius: 12px; padding: 10px; overflow-y: auto; max-height: 84vh; display: flex; flex-direction: column; gap: 8px; }
+    .drawer-header { display: none; justify-content: space-between; align-items: center; padding-bottom: 8px; border-bottom: 1px solid #334155; }
     .drawer-backdrop { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 90; }
     .drawer-backdrop.open { display: block; }
     #btnDrawer { display: none; }
@@ -62,8 +63,8 @@
         top: 0;
         left: 0;
         bottom: 0;
-        width: 84%;
-        max-width: 310px;
+        width: 85%;
+        max-width: 320px;
         max-height: 100vh;
         border-radius: 0 14px 14px 0;
         z-index: 100;
@@ -74,51 +75,90 @@
       }
       .sidebar.open { transform: translateX(0); }
       .drawer-header { display: flex; }
-      textarea { min-height: 46vh; }
-      #preview { min-height: 46vh; }
+      textarea { min-height: 44vh; }
+      #preview { min-height: 44vh; }
     }
 
-    .note-item { padding: 10px; border-radius: 8px; cursor: pointer; border-bottom: 1px solid #334155; }
+    .note-item { padding: 9px 10px; border-radius: 8px; cursor: pointer; border-bottom: 1px solid #334155; }
     .note-item.active { background: #334155; }
-    .note-item small { color: var(--muted); display: block; margin-top: 4px; }
+    .note-item small { color: var(--muted); display: block; margin-top: 3px; }
     .editor { background: var(--card); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
     .meta-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     @media (max-width: 600px) { .meta-row { grid-template-columns: 1fr; } }
 
     input, textarea, select { width: 100%; background: var(--bg); color: var(--text); border: 1px solid #334155; border-radius: 8px; padding: 8px 10px; font-size: 16px; }
-    textarea { flex: 1; min-height: 260px; resize: vertical; line-height: 1.5; font-family: ui-monospace, monospace; }
+    textarea { flex: 1; min-height: 240px; resize: vertical; line-height: 1.5; font-family: ui-monospace, monospace; }
 
-    .latex-bar {
+    /* Barre d'outils scientifiques + barre tactile LaTeX */
+    .strip-bar {
       display: flex;
       gap: 6px;
       overflow-x: auto;
       padding: 2px 0;
+      align-items: center;
       scrollbar-width: none;
     }
-    .latex-bar::-webkit-scrollbar { display: none; }
+    .strip-bar::-webkit-scrollbar { display: none; }
+    .tool-chip {
+      flex-shrink: 0;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid #334155;
+      border-radius: 7px;
+      padding: 6px 9px;
+      font-size: 0.79rem;
+      font-weight: 600;
+    }
+    .tool-chip.accent { color: var(--accent); }
+    .tool-chip.warn { color: var(--warn); }
+    .tool-chip.ok { color: var(--ok); }
     .latex-key {
       flex-shrink: 0;
       background: var(--bg);
       color: var(--accent);
       border: 1px solid #334155;
       border-radius: 7px;
-      padding: 6px 10px;
+      padding: 5px 9px;
       font-family: ui-monospace, monospace;
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       font-weight: 600;
     }
-    .latex-key:active { background: #334155; }
+    .latex-key:active, .tool-chip:active { background: #334155; }
+    .code-combo { display: inline-flex; flex-shrink: 0; border: 1px solid #334155; border-radius: 7px; overflow: hidden; background: var(--bg); }
+    .code-combo select { width: auto; border: none; border-radius: 0; padding: 5px 6px; font-size: 0.79rem; color: var(--ok); font-weight: 600; }
+    .code-combo button { border: none; border-left: 1px solid #334155; border-radius: 0; padding: 5px 9px; font-size: 0.79rem; color: var(--ok); background: transparent; }
 
-    #preview { flex: 1; min-height: 260px; background: var(--bg); border-radius: 8px; padding: 14px; overflow-y: auto; overflow-x: auto; display: none; line-height: 1.65; word-wrap: break-word; }
+    #preview { flex: 1; min-height: 240px; background: var(--bg); border-radius: 8px; padding: 14px; overflow-y: auto; overflow-x: auto; display: none; line-height: 1.65; word-wrap: break-word; }
     #preview pre { background: #1e293b; padding: 10px; border-radius: 6px; overflow-x: auto; }
+
+    /* Panneau Linter Dimensionnel */
+    #linterPanel {
+      display: none;
+      background: var(--bg);
+      border: 1px solid var(--warn);
+      border-radius: 9px;
+      padding: 12px;
+      max-height: 240px;
+      overflow-y: auto;
+      font-size: 0.88rem;
+      line-height: 1.55;
+    }
+    .linter-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; color: var(--warn); font-weight: 700; font-size: 0.84rem; }
+
     .wikilink { color: var(--accent); text-decoration: none; border-bottom: 1px dashed var(--accent); font-weight: 600; cursor: pointer; }
     .wikilink.missing { color: var(--warn); border-bottom-color: var(--warn); }
     .backlinks { font-size: 0.8rem; color: var(--muted); border-top: 1px solid #334155; padding-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .backlink-chip { background: var(--bg); border: 1px solid #334155; color: var(--accent); padding: 3px 8px; border-radius: 6px; cursor: pointer; font-size: 0.78rem; }
     #interim { color: var(--accent); font-style: italic; font-size: 0.84rem; min-height: 1.1em; }
     .status { font-size: 0.79rem; color: var(--muted); }
+
     dialog { background: var(--card); color: var(--text); border: 1px solid #475569; border-radius: 12px; padding: 18px; max-width: 470px; width: 92%; max-height: 90vh; overflow-y: auto; }
     dialog::backdrop { background: rgba(0,0,0,0.65); }
+    dialog#graphModal { max-width: 920px; width: 95%; height: 84vh; display: none; flex-direction: column; padding: 14px; }
+    dialog#graphModal[open] { display: flex; }
+    #graphCanvas { flex: 1; width: 100%; background: var(--bg); border: 1px solid #334155; border-radius: 10px; touch-action: none; cursor: grab; }
+    #graphCanvas:active { cursor: grabbing; }
+
     .cfg-section { border-top: 1px solid #334155; padding-top: 12px; margin-top: 12px; }
     label { font-size: 0.82rem; color: var(--muted); display: block; margin-top: 8px; }
     .chk-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 0.84rem; color: var(--text); }
@@ -142,12 +182,12 @@
     </div>
     <div class="btn-group">
       <button id="btnNew">+ Note</button>
-      <button id="btnRef">+ arXiv / DOI</button>
+      <button id="btnGraph" title="Carte interactive des notes et liens">Graphe</button>
       <button id="btnMic" class="primary">Dicter</button>
-      <button id="btnPhoto" title="Prendre en photo ou importer des notes manuscrites / tableau">Photo (OCR)</button>
+      <button id="btnPhoto" title="Prendre en photo ou importer des notes manuscrites">Photo (OCR)</button>
       <input id="photoInput" type="file" accept="image/*" hidden />
       <button id="btnAiFormat" class="ai" title="Nettoyer, titrer, tagger et extraire le LaTeX">Structurer (IA)</button>
-      <button id="btnUndoAi" style="display:none;">Annuler IA</button>
+      <button id="btnUndoAi" style="display:none;">Annuler</button>
       <button id="btnPreview">Aperçu</button>
       <button id="btnSync">Sync</button>
       <button id="btnCfg">Config</button>
@@ -163,7 +203,10 @@
         <strong>Mes notes</strong>
         <button id="btnCloseDrawer" style="padding:4px 9px;">Fermer</button>
       </div>
-      <input id="search" placeholder="Rechercher titre, tag, contenu..." style="margin-bottom:8px;" />
+      <input id="search" placeholder="Filtrer par titre, tag, texte..." />
+      <button id="btnSynthesize" class="ai" style="width:100%; font-size:0.79rem; padding:7px 8px;" title="Générer une synthèse croisée des notes filtrées">
+        Synthétiser (<span id="synthCount">0</span> notes)
+      </button>
       <div id="noteList" style="overflow-y:auto; flex:1;"></div>
     </aside>
 
@@ -173,7 +216,24 @@
         <input id="noteTags" placeholder="Tags (ex: mhd, bibliographie, idée)..." />
       </div>
 
-      <div class="latex-bar" id="latexBar" aria-label="Symboles LaTeX rapides">
+      <!-- Barre d'outils scientifiques -->
+      <div class="strip-bar" aria-label="Outils scientifiques">
+        <button type="button" class="tool-chip accent" id="btnRef">+ arXiv / DOI</button>
+        <button type="button" class="tool-chip accent" id="btnPdf">+ PDF</button>
+        <input id="pdfInput" type="file" accept="application/pdf" hidden />
+        <button type="button" class="tool-chip" id="btnAutoLink" title="Lier automatiquement les titres d'autres notes présents dans le texte">Auto-relier</button>
+        <button type="button" class="tool-chip warn" id="btnLint" title="Audit dimensionnel et symbolique des équations">Vérifier calculs</button>
+        <div class="code-combo">
+          <select id="codeLang" title="Langage du prototype">
+            <option value="python">Python</option>
+            <option value="c">C (OpenMP)</option>
+          </select>
+          <button type="button" id="btnGenCode" title="Générer un squelette numérique depuis les équations">Générer code</button>
+        </div>
+      </div>
+
+      <!-- Barre tactile de symboles LaTeX -->
+      <div class="strip-bar" id="latexBar" aria-label="Symboles LaTeX rapides">
         <button type="button" class="latex-key" data-ins="$$" data-wrap="$" data-offset="1">$…$</button>
         <button type="button" class="latex-key" data-ins="&#10;$$&#10;&#10;$$&#10;" data-wrap="$$" data-offset="4">$$…$$</button>
         <button type="button" class="latex-key" data-ins="\frac{}{}" data-wrap="\frac{" data-wrap-end="}{}" data-offset="6">\frac</button>
@@ -189,8 +249,21 @@
       </div>
 
       <div id="interim"></div>
-      <textarea id="noteBody" placeholder="Écris, dicte, photographie une note écrite ou lie une note avec [[Titre]]..."></textarea>
+      <textarea id="noteBody" placeholder="Écris, dicte, importe un PDF/arXiv ou photographie une équation..."></textarea>
       <div id="preview"></div>
+
+      <!-- Panneau diagnostic du Linter scientifique -->
+      <div id="linterPanel">
+        <div class="linter-head">
+          <span>Audit dimensionnel &amp; symbolique</span>
+          <div class="btn-group">
+            <button type="button" id="btnInsertLint" style="padding:3px 8px; font-size:0.75rem;">Ajouter à la note</button>
+            <button type="button" id="btnCloseLint" style="padding:3px 8px; font-size:0.75rem;">Fermer</button>
+          </div>
+        </div>
+        <div id="linterBody"></div>
+      </div>
+
       <div id="backlinksBox" class="backlinks" style="display:none;"></div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
         <span class="status" id="status">Prêt</span>
@@ -203,10 +276,26 @@
     </main>
   </div>
 
+  <!-- Modale Graphe de connaissances -->
+  <dialog id="graphModal">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+      <div>
+        <strong style="font-size:0.95rem;">Graphe de connaissances</strong>
+        <span id="graphInfo" style="font-size:0.8rem; color:var(--muted); margin-left:8px;">Glisse un nœud ou clique pour sélectionner</span>
+      </div>
+      <div class="btn-group">
+        <button type="button" id="btnOpenGraphNote" class="primary" style="display:none;">Ouvrir la note</button>
+        <button type="button" id="btnResetGraph">Recentrer</button>
+        <button type="button" onclick="document.getElementById('graphModal').close()">Fermer</button>
+      </div>
+    </div>
+    <canvas id="graphCanvas"></canvas>
+  </dialog>
+
   <!-- Modale Import arXiv / DOI -->
   <dialog id="refModal">
     <h3 style="margin:0 0 8px;">Importer un article (arXiv ou DOI)</h3>
-    <p style="font-size:0.83rem; color:var(--muted); margin-top:0;">Crée automatiquement une fiche de lecture avec auteurs, abstract, lien PDF et citation BibTeX.</p>
+    <p style="font-size:0.83rem; color:var(--muted); margin-top:0;">Crée automatiquement une fiche de lecture avec auteurs, abstract, lien PDF et citation BibTeX (compilé dans <code>references.bib</code>).</p>
     <label>Identifiant ou URL arXiv / DOI</label>
     <input id="refInput" placeholder="Ex: 2405.12345 ou 10.1051/0004-6361/202348000" />
     <div class="btn-group" style="justify-content:flex-end; margin-top:14px;">
@@ -236,7 +325,7 @@
     </div>
 
     <div class="cfg-section">
-      <strong style="font-size:0.9rem; color:var(--ai);">2. Structuration IA &amp; Photo (OCR)</strong>
+      <strong style="font-size:0.9rem; color:var(--ai);">2. IA Scientifique (Structuration, Linter, Code, PDF, OCR)</strong>
       <label>Fournisseur API (Texte + Vision)</label>
       <select id="aiProvider">
         <option value="gemini">Google Gemini 2.5 Flash (clé gratuite AI Studio)</option>
@@ -346,7 +435,7 @@
       }
     };
 
-    // File d'attente IndexedDB unifiée pour audio/ et images/
+    // File d'attente IndexedDB pour audio/ et images/
     function openMediaDB() {
       return new Promise((resolve, reject) => {
         const req = indexedDB.open('rn_media_db', 1);
@@ -388,6 +477,7 @@
     let currentId = notes[0]?.id || null;
     let isPreview = false;
     let lastRawBackup = null;
+    let lastLintRaw = '';
     let autoSyncTimer = null;
     let isSyncing = false;
 
@@ -397,6 +487,71 @@
     const elPreview = document.getElementById('preview');
     const elStatus = document.getElementById('status');
     const btnUndoAi = document.getElementById('btnUndoAi');
+
+    function setBackup(text) {
+      lastRawBackup = text;
+      btnUndoAi.style.display = 'inline-block';
+    }
+
+    // Helper unifié d'appel IA (Gemini / Groq / Custom)
+    function ensureAiConfigured() {
+      const aiCfg = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
+      if (!aiCfg.key && aiCfg.provider !== 'custom') {
+        document.getElementById('btnCfg').click();
+        return null;
+      }
+      return aiCfg;
+    }
+
+    async function callAi(systemPrompt, userPrompt, { json = false, temperature = 0.2 } = {}) {
+      const aiCfg = ensureAiConfigured();
+      if (!aiCfg) throw new Error('Configuration IA requise');
+
+      if (aiCfg.provider === 'gemini' || !aiCfg.provider) {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(aiCfg.key)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              contents: [{ parts: [{ text: userPrompt }] }],
+              generationConfig: {
+                temperature,
+                ...(json ? { responseMimeType: 'application/json' } : {})
+              }
+            })
+          }
+        );
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error?.message || 'Erreur API Gemini');
+        return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      } else {
+        const endpoint = aiCfg.provider === 'groq'
+          ? 'https://api.groq.com/openai/v1/chat/completions'
+          : aiCfg.url;
+        const model = aiCfg.provider === 'groq' ? 'llama-3.3-70b-versatile' : 'default';
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(aiCfg.key ? { Authorization: `Bearer ${aiCfg.key}` } : {})
+          },
+          body: JSON.stringify({
+            model,
+            temperature,
+            ...(json ? { response_format: { type: 'json_object' } } : {}),
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt }
+            ]
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error?.message || 'Erreur API');
+        return data.choices?.[0]?.message?.content || '';
+      }
+    }
 
     // Barre tactile LaTeX
     document.getElementById('latexBar').addEventListener('click', (e) => {
@@ -471,6 +626,7 @@
       currentId = id;
       lastRawBackup = null;
       btnUndoAi.style.display = 'none';
+      document.getElementById('linterPanel').style.display = 'none';
       saveLocal();
       loadNote(id);
       scheduleAutoSync();
@@ -486,6 +642,7 @@
       elBody.value = n.content;
       lastRawBackup = null;
       btnUndoAi.style.display = 'none';
+      document.getElementById('linterPanel').style.display = 'none';
       if (isPreview) renderPreview();
       renderList();
       renderBacklinks();
@@ -510,20 +667,25 @@
 
     [elTitle, elTags, elBody].forEach((el) => el.addEventListener('input', updateCurrent));
 
+    function getFilteredNotes() {
+      const q = document.getElementById('search').value.toLowerCase().trim();
+      if (!q) return notes;
+      return notes.filter((n) => (n.title + ' ' + n.tags + ' ' + n.content).toLowerCase().includes(q));
+    }
+
     function renderList() {
       document.getElementById('noteCount').textContent = String(notes.length);
-      const q = document.getElementById('search').value.toLowerCase();
+      const filtered = getFilteredNotes();
+      document.getElementById('synthCount').textContent = String(filtered.length);
       const container = document.getElementById('noteList');
       container.innerHTML = '';
-      notes
-        .filter((n) => (n.title + n.tags + n.content).toLowerCase().includes(q))
-        .forEach((n) => {
-          const div = document.createElement('div');
-          div.className = 'note-item' + (n.id === currentId ? ' active' : '');
-          div.innerHTML = `<strong>${escapeHtml(n.title || 'Sans titre')}</strong><small>${n.updatedAt.slice(0, 10)}${n.tags ? ' • ' + escapeHtml(n.tags) : ''}${n.dirty ? ' • ●' : ''}</small>`;
-          div.onclick = () => loadNote(n.id);
-          container.appendChild(div);
-        });
+      filtered.forEach((n) => {
+        const div = document.createElement('div');
+        div.className = 'note-item' + (n.id === currentId ? ' active' : '');
+        div.innerHTML = `<strong>${escapeHtml(n.title || 'Sans titre')}</strong><small>${n.updatedAt.slice(0, 10)}${n.tags ? ' • ' + escapeHtml(n.tags) : ''}${n.dirty ? ' • ●' : ''}</small>`;
+        div.onclick = () => loadNote(n.id);
+        container.appendChild(div);
+      });
     }
     document.getElementById('search').addEventListener('input', renderList);
 
@@ -590,16 +752,20 @@
       });
     }
 
-    function renderPreview() {
-      elPreview.innerHTML = window.marked ? marked.parse(elBody.value) : elBody.value;
+    function renderMarkdownAndMath(el, mdText) {
+      el.innerHTML = window.marked ? marked.parse(mdText) : mdText;
       if (window.renderMathInElement) {
-        renderMathInElement(elPreview, {
+        renderMathInElement(el, {
           delimiters: [
             { left: '$$', right: '$$', display: true },
             { left: '$', right: '$', display: false }
           ]
         });
       }
+    }
+
+    function renderPreview() {
+      renderMarkdownAndMath(elPreview, elBody.value);
       enhanceWikilinks(elPreview);
     }
 
@@ -611,7 +777,7 @@
       if (isPreview) renderPreview();
     };
 
-    // Structuration IA + Auto-titre + Auto-tags + LaTeX
+    // 1. Structuration IA + Auto-titre + Auto-tags + LaTeX
     const SYSTEM_PROMPT = `Tu es un assistant scientifique spécialisé en physique, astrophysique et mathématiques appliquées.
 Transforme la note brute dictée à l'oral en une note de recherche structurée en Markdown.
 Règles :
@@ -619,19 +785,11 @@ Règles :
 2. Structure avec des titres Markdown (##, ###), des listes à puces et du gras sur les concepts clés.
 3. Convertis toutes les expressions mathématiques, symboles grecs, opérateurs différentiels/vectoriels et équations en syntaxe LaTeX valide ($...$ en ligne, $$...$$ en bloc).
 4. Génère un titre court et précis ("title") ainsi que 2 à 3 tags pertinents en minuscules séparés par des virgules ("tags").
-5. Réponds UNIQUEMENT avec un objet JSON valide de la forme : {"title": "...", "tags": "...", "content": "..."}`;
+5. Réponds UNIQUEMENT avec un objet JSON valide : {"title": "...", "tags": "...", "content": "..."}`;
 
     document.getElementById('btnAiFormat').onclick = async () => {
-      const aiCfg = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
-      if (!aiCfg.key && aiCfg.provider !== 'custom') {
-        document.getElementById('btnCfg').click();
-        return;
-      }
       const rawText = elBody.value.trim();
-      if (!rawText) {
-        elStatus.textContent = 'Écris ou dicte du texte avant de structurer.';
-        return;
-      }
+      if (!rawText) { elStatus.textContent = 'Écris ou dicte du texte avant de structurer.'; return; }
 
       const btn = document.getElementById('btnAiFormat');
       btn.disabled = true;
@@ -639,54 +797,11 @@ Règles :
       elStatus.textContent = 'Nettoyage, titrage et extraction LaTeX...';
 
       try {
-        let rawResp = '';
-        if (aiCfg.provider === 'gemini' || !aiCfg.provider) {
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(aiCfg.key)}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-                contents: [{ parts: [{ text: rawText }] }],
-                generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
-              })
-            }
-          );
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error?.message || 'Erreur API Gemini');
-          rawResp = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        } else {
-          const endpoint = aiCfg.provider === 'groq'
-            ? 'https://api.groq.com/openai/v1/chat/completions'
-            : aiCfg.url;
-          const model = aiCfg.provider === 'groq' ? 'llama-3.3-70b-versatile' : 'default';
-          const res = await fetch(endpoint, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(aiCfg.key ? { Authorization: `Bearer ${aiCfg.key}` } : {})
-            },
-            body: JSON.stringify({
-              model,
-              temperature: 0.2,
-              response_format: { type: 'json_object' },
-              messages: [
-                { role: 'system', content: SYSTEM_PROMPT },
-                { role: 'user', content: rawText }
-              ]
-            })
-          });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error?.message || 'Erreur API');
-          rawResp = data.choices?.[0]?.message?.content || '';
-        }
-
-        const cleanedJson = rawResp.replace(/^```json\s*|\s*```$/g, '').trim();
-        const parsed = JSON.parse(cleanedJson);
+        const rawResp = await callAi(SYSTEM_PROMPT, rawText, { json: true, temperature: 0.2 });
+        const parsed = JSON.parse(rawResp.replace(/^```json\s*|\s*```$/g, '').trim());
         if (!parsed.content) throw new Error('Contenu vide retourné');
 
-        lastRawBackup = elBody.value;
+        setBackup(elBody.value);
         elBody.value = parsed.content.trim();
         if ((!elTitle.value.trim() || elTitle.value.trim() === 'Nouvelle note') && parsed.title) {
           elTitle.value = parsed.title.trim();
@@ -695,11 +810,8 @@ Règles :
           elTags.value = parsed.tags.trim();
         }
         updateCurrent();
-        btnUndoAi.style.display = 'inline-block';
-
         if (!isPreview) document.getElementById('btnPreview').click();
         else renderPreview();
-
         elStatus.textContent = 'Note structurée, titrée et formules LaTeX extraites.';
       } catch (err) {
         elStatus.textContent = 'Erreur IA : ' + err.message;
@@ -709,7 +821,476 @@ Règles :
       }
     };
 
-    // Photo de notes écrites / tableau / cahier -> Markdown + LaTeX (Vision OCR)
+    // 2. Linter scientifique (Vérificateur dimensionnel et symbolique)
+    const LINTER_PROMPT = `Tu es un relecteur théorique exigeant en physique, astrophysique et mathématiques appliquées.
+Analyse rigoureusement les équations LaTeX et dérivations présentes dans la note fournie.
+Vérifie :
+1. L'homogénéité dimensionnelle de chaque membre d'équation (unités SI / CGS).
+2. Les erreurs de signe, facteurs numériques ou constantes physiques usuelles ($4\\pi$, $\\mu_0$, $\\varepsilon_0$, $c$, $\\hbar$, $k_B$).
+3. La cohérence vectorielle/tensorielle (produits scalaires vs vectoriels, rangs des tenseurs, sommation d'indices, opérateurs $\\nabla$).
+4. Les hypothèses implicites manquantes (régime linéaire, fluide incompressible, limite non-relativiste, etc.).
+Sois concis, direct et utilise des listes à puces Markdown avec LaTeX ($...$). Si tout est cohérent, confirme-le brièvement.`;
+
+    document.getElementById('btnLint').onclick = async () => {
+      const rawText = elBody.value.trim();
+      if (!rawText) { elStatus.textContent = 'La note est vide.'; return; }
+
+      const btn = document.getElementById('btnLint');
+      btn.disabled = true;
+      btn.textContent = 'Vérification...';
+      elStatus.textContent = 'Audit dimensionnel et symbolique en cours...';
+
+      try {
+        const report = await callAi(LINTER_PROMPT, rawText, { json: false, temperature: 0.1 });
+        lastLintRaw = report.trim();
+        const panel = document.getElementById('linterPanel');
+        const body = document.getElementById('linterBody');
+        renderMarkdownAndMath(body, lastLintRaw);
+        panel.style.display = 'block';
+        elStatus.textContent = 'Audit des calculs terminé.';
+      } catch (err) {
+        elStatus.textContent = 'Erreur audit : ' + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Vérifier calculs';
+      }
+    };
+
+    document.getElementById('btnCloseLint').onclick = () => {
+      document.getElementById('linterPanel').style.display = 'none';
+    };
+    document.getElementById('btnInsertLint').onclick = () => {
+      if (!lastLintRaw) return;
+      setBackup(elBody.value);
+      elBody.value += `\n\n## Audit des calculs\n${lastLintRaw}`;
+      updateCurrent();
+      if (isPreview) renderPreview();
+      document.getElementById('linterPanel').style.display = 'none';
+      elStatus.textContent = 'Audit inséré dans la note.';
+    };
+
+    // 3. Conversion Équations -> Prototype de code (Python ou C)
+    document.getElementById('btnGenCode').onclick = async () => {
+      const rawText = elBody.value.trim();
+      if (!rawText) { elStatus.textContent = 'Ajoute d’abord des équations ou un modèle physique.'; return; }
+
+      const lang = document.getElementById('codeLang').value;
+      const langLabel = lang === 'python' ? 'Python (NumPy / SciPy)' : 'C (C11 / OpenMP)';
+      const codePrompt = lang === 'python'
+        ? `Tu es un ingénieur en calcul scientifique. Extrais les équations ou lois physiques de la note et écris un prototype Python autonome et exécutable (NumPy, SciPy, Matplotlib) pour les résoudre numériquement et tracer un résultat pertinent. Défini clairement les paramètres physiques en tête de fichier. Retourne UNIQUEMENT le code Python brut sans balises Markdown ni texte autour.`
+        : `Tu es un ingénieur en calcul scientifique haute performance. Extrais les équations ou lois physiques de la note et écris un prototype en C (standard C11, stdio.h, stdlib.h, math.h, avec pragma OpenMP si boucle lourde) pour les résoudre numériquement et afficher/exporter les résultats. Retourne UNIQUEMENT le code C brut sans balises Markdown ni texte autour.`;
+
+      const btn = document.getElementById('btnGenCode');
+      btn.disabled = true;
+      btn.textContent = 'Génération...';
+      elStatus.textContent = `Génération du prototype ${langLabel}...`;
+
+      try {
+        let code = await callAi(codePrompt, rawText, { json: false, temperature: 0.15 });
+        code = code.replace(/^```[a-zA-Z]*\n?|\n?```$/g, '').trim();
+        if (!code) throw new Error('Code vide retourné');
+
+        setBackup(elBody.value);
+        elBody.value += `\n\n## Prototype numérique (${langLabel})\n\n\`\`\`${lang}\n${code}\n\`\`\``;
+        updateCurrent();
+        if (!isPreview) document.getElementById('btnPreview').click();
+        else renderPreview();
+        elStatus.textContent = `Prototype ${langLabel} ajouté en bas de la note.`;
+      } catch (err) {
+        elStatus.textContent = 'Erreur génération code : ' + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Générer code';
+      }
+    };
+
+    // 4. Auto-maillage local [[Titre]]
+    document.getElementById('btnAutoLink').onclick = () => {
+      const cur = notes.find((x) => x.id === currentId);
+      if (!cur) return;
+      const candidates = notes
+        .filter((n) => n.id !== cur.id && n.title && n.title.trim().length >= 3 && n.title.trim().toLowerCase() !== 'nouvelle note')
+        .map((n) => n.title.trim())
+        .sort((a, b) => b.length - a.length);
+
+      if (candidates.length === 0) {
+        elStatus.textContent = 'Aucune autre note titrée à relier.';
+        return;
+      }
+
+      // Protège les liens [[...]], blocs code et formules LaTeX
+      const protectedChunks = [];
+      let text = elBody.value.replace(/(\[\[[^\]]+\]\]|```[\s\S]*?```|`[^`\n]+`|\$\$[\s\S]*?\$\$|\$[^\n$]+?\$)/g, (m) => {
+        protectedChunks.push(m);
+        return `@@PROT_${protectedChunks.length - 1}@@`;
+      });
+
+      let count = 0;
+      for (const title of candidates) {
+        const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = new RegExp(`(?<![\\wÀ-ÿ])(${escaped})(?![\\wÀ-ÿ])`, 'gi');
+        text = text.replace(re, () => {
+          count++;
+          const idx = protectedChunks.push(`[[${title}]]`) - 1;
+          return `@@PROT_${idx}@@`;
+        });
+      }
+
+      text = text.replace(/@@PROT_(\d+)@@/g, (_, idx) => protectedChunks[Number(idx)]);
+
+      if (count > 0) {
+        setBackup(elBody.value);
+        elBody.value = text;
+        updateCurrent();
+        if (isPreview) renderPreview();
+        elStatus.textContent = `${count} lien(s) [[...]] inséré(s) automatiquement.`;
+      } else {
+        elStatus.textContent = 'Aucune correspondance de titre trouvée dans le texte.';
+      }
+    };
+
+    // 5. Synthèse multi-notes par filtre / tag
+    const SYNTHESIS_PROMPT = `Tu es un assistant de recherche scientifique.
+À partir de l'ensemble de notes fourni, rédige une synthèse transversale rigoureuse en Markdown.
+Règles :
+1. Regroupe les idées convergentes, les équations fondamentales (en LaTeX $...$ et $$...$$) et les pistes ou questions ouvertes.
+2. Cite systématiquement les notes sources en utilisant la syntaxe exacte [[Titre exact de la note]].
+3. Retourne uniquement le contenu Markdown structuré.`;
+
+    document.getElementById('btnSynthesize').onclick = async () => {
+      const filtered = getFilteredNotes();
+      if (filtered.length < 2) {
+        alert('Il faut au moins 2 notes dans la liste filtrée pour générer une synthèse.');
+        return;
+      }
+
+      const btn = document.getElementById('btnSynthesize');
+      btn.disabled = true;
+      elStatus.textContent = `Synthèse de ${Math.min(filtered.length, 15)} notes en cours...`;
+
+      try {
+        const subset = filtered.slice(0, 15);
+        const corpus = subset
+          .map((n) => `=== NOTE : "${n.title}" (Tags: ${n.tags || 'aucun'}) ===\n${n.content.slice(0, 2500)}`)
+          .join('\n\n');
+
+        const synthesis = await callAi(SYNTHESIS_PROMPT, corpus, { json: false, temperature: 0.25 });
+        if (!synthesis.trim()) throw new Error('Synthèse vide');
+
+        const queryLabel = document.getElementById('search').value.trim();
+        const title = queryLabel ? `Synthèse : ${queryLabel}` : `Synthèse globale (${subset.length} notes)`;
+        createNote({ title, tags: 'synthese', content: synthesis.trim() });
+        if (!isPreview) document.getElementById('btnPreview').click();
+        else renderPreview();
+        elStatus.textContent = 'Note de synthèse générée.';
+      } catch (err) {
+        elStatus.textContent = 'Erreur synthèse : ' + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    // 6. Graphe de connaissances interactif (HTML5 Canvas)
+    let graphNodes = [];
+    let graphEdges = [];
+    let selectedGraphNode = null;
+    let draggedNode = null;
+    let graphAnimId = null;
+
+    function buildGraphData() {
+      const palette = ['#38bdf8', '#a855f7', '#10b981', '#f59e0b', '#f472b6', '#60a5fa'];
+      const tagColors = {};
+      let colorIdx = 0;
+
+      graphNodes = notes.map((n, i) => {
+        const firstTag = (n.tags || '').split(',')[0].trim().toLowerCase() || 'general';
+        if (!tagColors[firstTag]) {
+          tagColors[firstTag] = palette[colorIdx % palette.length];
+          colorIdx++;
+        }
+        const angle = (2 * Math.PI * i) / Math.max(notes.length, 1);
+        return {
+          id: n.id,
+          title: n.title || 'Sans titre',
+          tag: firstTag,
+          color: tagColors[firstTag],
+          x: 250 + Math.cos(angle) * 140 + (Math.random() - 0.5) * 30,
+          y: 220 + Math.sin(angle) * 140 + (Math.random() - 0.5) * 30,
+          vx: 0,
+          vy: 0,
+          degree: 0
+        };
+      });
+
+      graphEdges = [];
+      const edgeKeys = new Set();
+
+      // Liens explicites [[...]]
+      notes.forEach((src) => {
+        const matches = [...src.content.matchAll(/\[\[([^\]]+)\]\]/g)];
+        matches.forEach((m) => {
+          const targetTitle = m[1].trim().toLowerCase();
+          const dst = graphNodes.find((gn) => gn.title.trim().toLowerCase() === targetTitle);
+          if (dst && dst.id !== src.id) {
+            const key = [src.id, dst.id].sort().join('::');
+            if (!edgeKeys.has(key)) {
+              edgeKeys.add(key);
+              graphEdges.push({ source: src.id, target: dst.id, type: 'link' });
+            }
+          }
+        });
+      });
+
+      // Liens faibles par tag partagé
+      for (let i = 0; i < notes.length; i++) {
+        const tagsA = (notes[i].tags || '').split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+        if (tagsA.length === 0) continue;
+        for (let j = i + 1; j < notes.length; j++) {
+          const tagsB = (notes[j].tags || '').split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+          if (tagsA.some((t) => tagsB.includes(t))) {
+            const key = [notes[i].id, notes[j].id].sort().join('::');
+            if (!edgeKeys.has(key)) {
+              edgeKeys.add(key);
+              graphEdges.push({ source: notes[i].id, target: notes[j].id, type: 'tag' });
+            }
+          }
+        }
+      }
+
+      graphEdges.forEach((e) => {
+        const a = graphNodes.find((n) => n.id === e.source);
+        const b = graphNodes.find((n) => n.id === e.target);
+        if (a) a.degree++;
+        if (b) b.degree++;
+      });
+    }
+
+    function startGraphLoop() {
+      const canvas = document.getElementById('graphCanvas');
+      const ctx = canvas.getContext('2d');
+
+      function step() {
+        const rect = canvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+          canvas.width = Math.round(rect.width * dpr);
+          canvas.height = Math.round(rect.height * dpr);
+        }
+        const W = rect.width;
+        const H = rect.height;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, W, H);
+
+        // Physique de ressort légère
+        const cx = W / 2, cy = H / 2;
+        for (let i = 0; i < graphNodes.length; i++) {
+          const a = graphNodes[i];
+          a.vx += (cx - a.x) * 0.004;
+          a.vy += (cy - a.y) * 0.004;
+          for (let j = i + 1; j < graphNodes.length; j++) {
+            const b = graphNodes[j];
+            let dx = b.x - a.x, dy = b.y - a.y;
+            let dist = Math.hypot(dx, dy) || 1;
+            if (dist < 160) {
+              const force = (160 - dist) * 0.015;
+              const fx = (dx / dist) * force, fy = (dy / dist) * force;
+              a.vx -= fx; a.vy -= fy;
+              b.vx += fx; b.vy += fy;
+            }
+          }
+        }
+
+        graphEdges.forEach((e) => {
+          const a = graphNodes.find((n) => n.id === e.source);
+          const b = graphNodes.find((n) => n.id === e.target);
+          if (!a || !b) return;
+          const dx = b.x - a.x, dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const targetLen = e.type === 'link' ? 105 : 140;
+          const k = e.type === 'link' ? 0.02 : 0.006;
+          const force = (dist - targetLen) * k;
+          const fx = (dx / dist) * force, fy = (dy / dist) * force;
+          a.vx += fx; a.vy += fy;
+          b.vx -= fx; b.vy -= fy;
+        });
+
+        graphNodes.forEach((n) => {
+          if (n === draggedNode) { n.vx = 0; n.vy = 0; return; }
+          n.vx *= 0.85;
+          n.vy *= 0.85;
+          n.x = Math.max(24, Math.min(W - 24, n.x + n.vx));
+          n.y = Math.max(24, Math.min(H - 24, n.y + n.vy));
+        });
+
+        // Dessin des arêtes
+        graphEdges.forEach((e) => {
+          const a = graphNodes.find((n) => n.id === e.source);
+          const b = graphNodes.find((n) => n.id === e.target);
+          if (!a || !b) return;
+          const isHighlighted = selectedGraphNode && (a.id === selectedGraphNode.id || b.id === selectedGraphNode.id);
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          if (e.type === 'link') {
+            ctx.setLineDash([]);
+            ctx.strokeStyle = isHighlighted ? '#38bdf8' : 'rgba(56, 189, 248, 0.45)';
+            ctx.lineWidth = isHighlighted ? 2.2 : 1.4;
+          } else {
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = isHighlighted ? '#94a3b8' : 'rgba(148, 163, 184, 0.22)';
+            ctx.lineWidth = 1;
+          }
+          ctx.stroke();
+        });
+        ctx.setLineDash([]);
+
+        // Dessin des nœuds
+        graphNodes.forEach((n) => {
+          const r = 7 + Math.min(n.degree * 2, 10);
+          const isSel = selectedGraphNode && selectedGraphNode.id === n.id;
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = n.color;
+          ctx.fill();
+          if (isSel) {
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+          }
+
+          ctx.font = isSel ? 'bold 12px system-ui, sans-serif' : '11px system-ui, sans-serif';
+          ctx.fillStyle = isSel ? '#ffffff' : '#cbd5e1';
+          ctx.textAlign = 'center';
+          const shortTitle = n.title.length > 24 ? n.title.slice(0, 22) + '…' : n.title;
+          ctx.fillText(shortTitle, n.x, n.y + r + 13);
+        });
+
+        ctx.restore();
+        if (document.getElementById('graphModal').open) {
+          graphAnimId = requestAnimationFrame(step);
+        }
+      }
+      cancelAnimationFrame(graphAnimId);
+      graphAnimId = requestAnimationFrame(step);
+    }
+
+    (function initGraphEvents() {
+      const canvas = document.getElementById('graphCanvas');
+      const getPos = (ev) => {
+        const rect = canvas.getBoundingClientRect();
+        const t = ev.touches?.[0] || ev;
+        return { x: t.clientX - rect.left, y: t.clientY - rect.top };
+      };
+      const hitTest = (pos) => graphNodes.find((n) => Math.hypot(n.x - pos.x, n.y - pos.y) <= 22);
+
+      const onDown = (ev) => {
+        const pos = getPos(ev);
+        const hit = hitTest(pos);
+        if (hit) {
+          draggedNode = hit;
+          selectedGraphNode = hit;
+          document.getElementById('graphInfo').textContent = `${hit.title} [${hit.tag}]`;
+          document.getElementById('btnOpenGraphNote').style.display = 'inline-block';
+        }
+      };
+      const onMove = (ev) => {
+        if (!draggedNode) return;
+        ev.preventDefault();
+        const pos = getPos(ev);
+        draggedNode.x = pos.x;
+        draggedNode.y = pos.y;
+      };
+      const onUp = () => { draggedNode = null; };
+
+      canvas.addEventListener('mousedown', onDown);
+      canvas.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+      canvas.addEventListener('touchstart', onDown, { passive: false });
+      canvas.addEventListener('touchmove', onMove, { passive: false });
+      window.addEventListener('touchend', onUp);
+      canvas.addEventListener('dblclick', () => {
+        if (selectedGraphNode) {
+          document.getElementById('graphModal').close();
+          loadNote(selectedGraphNode.id);
+        }
+      });
+    })();
+
+    document.getElementById('btnGraph').onclick = () => {
+      selectedGraphNode = null;
+      document.getElementById('btnOpenGraphNote').style.display = 'none';
+      document.getElementById('graphInfo').textContent = `${notes.length} notes • glisse ou sélectionne un nœud`;
+      buildGraphData();
+      document.getElementById('graphModal').showModal();
+      startGraphLoop();
+    };
+    document.getElementById('btnResetGraph').onclick = () => { buildGraphData(); };
+    document.getElementById('btnOpenGraphNote').onclick = () => {
+      if (!selectedGraphNode) return;
+      document.getElementById('graphModal').close();
+      loadNote(selectedGraphNode.id);
+    };
+
+    // 7. Import & résumé de PDF local (pdf.js)
+    const PDF_PROMPT = `Tu es un chercheur analysant un article ou document scientifique PDF.
+À partir du texte extrait fourni, rédige une fiche de lecture structurée en Markdown.
+Règles :
+1. Utilise les sections : ## Problématique & Hypothèses, ## Équations & Formalisme clé, ## Résultats principaux, ## Pistes & Limites.
+2. Convertis les formules mathématiques en LaTeX valide ($...$ et $$...$$).
+3. Génère un titre court et précis ("title") ainsi que 2 à 3 tags pertinents ("tags").
+4. Réponds UNIQUEMENT avec un objet JSON valide : {"title": "...", "tags": "...", "content": "..."}`;
+
+    document.getElementById('btnPdf').onclick = () => document.getElementById('pdfInput').click();
+    document.getElementById('pdfInput').onchange = async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+
+      elStatus.textContent = `Lecture locale du PDF (${file.name})...`;
+      try {
+        if (!window.pdfjsLib) throw new Error('Bibliothèque pdf.js non chargée (vérifie ta connexion)');
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+
+        const buf = await file.arrayBuffer();
+        const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+        const maxPages = Math.min(pdf.numPages, 15);
+        let fullText = '';
+
+        for (let p = 1; p <= maxPages; p++) {
+          const page = await pdf.getPage(p);
+          const txtContent = await page.getTextContent();
+          const pageStr = txtContent.items.map((it) => it.str).join(' ');
+          fullText += `\n--- Page ${p} ---\n${pageStr}`;
+        }
+
+        const aiCfg = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
+        if (aiCfg.key || aiCfg.provider === 'custom') {
+          elStatus.textContent = `Synthèse IA du PDF (${maxPages}/${pdf.numPages} pages)...`;
+          const rawResp = await callAi(PDF_PROMPT, fullText.slice(0, 28000), { json: true, temperature: 0.2 });
+          const parsed = JSON.parse(rawResp.replace(/^```json\s*|\s*```$/g, '').trim());
+          createNote({
+            title: parsed.title || file.name.replace(/\.pdf$/i, ''),
+            tags: parsed.tags || 'pdf, bibliographie',
+            content: `> Source PDF : \`${file.name}\` (${pdf.numPages} pages)\n\n${parsed.content.trim()}`
+          });
+          if (!isPreview) document.getElementById('btnPreview').click();
+          else renderPreview();
+          elStatus.textContent = 'Fiche PDF générée avec succès.';
+        } else {
+          createNote({
+            title: file.name.replace(/\.pdf$/i, ''),
+            tags: 'pdf',
+            content: fullText.trim()
+          });
+          elStatus.textContent = 'Texte brut du PDF importé (configure une clé IA pour le résumé automatique).';
+        }
+      } catch (err) {
+        elStatus.textContent = 'Erreur PDF : ' + err.message;
+      }
+    };
+
+    // 8. Photo de notes écrites / tableau -> Markdown + LaTeX (Vision OCR)
     const VISION_PROMPT = `Tu es un assistant expert en transcription de notes manuscrites et scientifiques (physique, astrophysique, mathématiques, cours, brouillons).
 Transcris fidèlement l'intégralité du texte écrit à la main ou imprimé ainsi que toutes les formules mathématiques et schémas annotés présents sur cette image.
 Règles :
@@ -719,11 +1300,7 @@ Règles :
 4. Retourne uniquement le contenu Markdown/LaTeX transcrit sans phrase d'introduction.`;
 
     document.getElementById('btnPhoto').onclick = () => {
-      const aiCfg = JSON.parse(localStorage.getItem('rn_ai_cfg') || '{}');
-      if (!aiCfg.key && aiCfg.provider !== 'custom') {
-        document.getElementById('btnCfg').click();
-        return;
-      }
+      if (!ensureAiConfigured()) return;
       document.getElementById('photoInput').click();
     };
 
@@ -758,8 +1335,6 @@ Règles :
 
       try {
         const { dataUrl, base64 } = await compressImageToBase64(file);
-
-        // Archivage optionnel de la photo originale dans images/ sur GitHub
         let imgRefNote = '';
         if (ghCfg.saveImages && ghCfg.repo && ghCfg.token) {
           const imgPath = `images/${new Date().toISOString().replace(/[:.]/g, '-')}.jpg`;
@@ -819,23 +1394,19 @@ Règles :
 
         if (!extracted.trim()) throw new Error('Aucun texte détecté sur la photo');
 
-        lastRawBackup = elBody.value;
+        setBackup(elBody.value);
         const cleanText = extracted.trim();
         const sep = elBody.value.trim() ? '\n\n' : '';
         elBody.value += sep + cleanText + imgRefNote;
 
-        // Auto-titre depuis le premier titre Markdown détecté si la note est neuve
         if (!elTitle.value.trim() || elTitle.value.trim() === 'Nouvelle note') {
           const hMatch = cleanText.match(/^#{1,3}\s+(.+)$/m);
           if (hMatch) elTitle.value = hMatch[1].replace(/[*`$]/g, '').trim().slice(0, 70);
         }
 
         updateCurrent();
-        btnUndoAi.style.display = 'inline-block';
-
         if (!isPreview) document.getElementById('btnPreview').click();
         else renderPreview();
-
         elStatus.textContent = 'Note écrite transcrite avec succès.';
       } catch (err) {
         elStatus.textContent = 'Erreur Photo : ' + err.message;
@@ -855,7 +1426,7 @@ Règles :
       elStatus.textContent = 'État précédent restauré.';
     };
 
-    // Dictée vocale : Whisper (Groq) en priorité, repli Web Speech API
+    // 9. Dictée vocale : Whisper (Groq) en priorité, repli Web Speech API
     let mediaRecorder = null;
     let audioChunks = [];
     let recTimer = null;
@@ -1008,7 +1579,55 @@ Règles :
       }
     };
 
-    // Import automatique arXiv & DOI
+    // 10. Import arXiv & DOI (utilisé aussi par share_target)
+    async function importReferenceByQuery(raw) {
+      const arxivMatch = raw.match(/(?:arxiv\.org\/(?:abs|pdf)\/|arxiv:)?(\d{4}\.\d{4,5}(?:v\d+)?)/i);
+      if (arxivMatch) {
+        const arxivId = arxivMatch[1];
+        const res = await fetch(`https://export.arxiv.org/api/query?id_list=${encodeURIComponent(arxivId)}`);
+        const xmlText = await res.text();
+        const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
+        const entry = doc.querySelector('entry');
+        if (!entry || !entry.querySelector('title')) throw new Error('Article arXiv introuvable');
+
+        const title = entry.querySelector('title').textContent.replace(/\s+/g, ' ').trim();
+        const authors = [...entry.querySelectorAll('author name')].map((a) => a.textContent.trim());
+        const summary = entry.querySelector('summary')?.textContent.replace(/\s+/g, ' ').trim() || '';
+        const published = (entry.querySelector('published')?.textContent || '').slice(0, 10);
+        const year = published.slice(0, 4) || '2026';
+        const firstAuthorLast = (authors[0] || 'Author').split(' ').pop().replace(/[^a-zA-Z]/g, '');
+        const bibKey = `${firstAuthorLast}${year}_${arxivId.replace('.', '_')}`;
+
+        const bibtex = `@article{${bibKey},\n  title = {${title}},\n  author = {${authors.join(' and ')}},\n  year = {${year}},\n  eprint = {${arxivId}},\n  archivePrefix = {arXiv}\n}`;
+        const content = `- **Auteurs :** ${authors.join(', ')}\n- **Date :** ${published} | **arXiv :** [${arxivId}](https://arxiv.org/abs/${arxivId}) | [PDF](https://arxiv.org/pdf/${arxivId}.pdf)\n\n## Résumé\n${summary}\n\n## Citation BibTeX\n\`\`\`bibtex\n${bibtex}\n\`\`\`\n\n## Notes de lecture\n- `;
+
+        createNote({ title, tags: 'bibliographie, arxiv', content });
+        elStatus.textContent = `Fiche arXiv:${arxivId} importée.`;
+      } else {
+        const doiMatch = raw.match(/(10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+)/);
+        const doi = doiMatch ? doiMatch[1] : raw.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').replace(/^doi:/i, '').trim();
+        const res = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`);
+        if (!res.ok) throw new Error('DOI introuvable sur CrossRef');
+        const msg = (await res.json()).message;
+
+        const title = (msg.title?.[0] || doi).replace(/\s+/g, ' ').trim();
+        const authors = (msg.author || []).map((a) => `${a.given || ''} ${a.family || ''}`.trim());
+        const journal = msg['container-title']?.[0] || '';
+        const year = String(msg.published?.['date-parts']?.[0]?.[0] || '');
+        const volume = msg.volume || '';
+        const pages = msg.page || '';
+        const abstract = (msg.abstract || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+        const firstAuthorLast = (msg.author?.[0]?.family || 'Author').replace(/[^a-zA-Z]/g, '');
+        const bibKey = `${firstAuthorLast}${year}`;
+
+        const bibtex = `@article{${bibKey},\n  title = {${title}},\n  author = {${authors.join(' and ')}},\n  journal = {${journal}},\n  year = {${year}},\n  volume = {${volume}},\n  pages = {${pages}},\n  doi = {${doi}}\n}`;
+        const content = `- **Auteurs :** ${authors.join(', ')}\n- **Revue :** *${journal}* (${year}) | **DOI :** [${doi}](https://doi.org/${doi})\n\n${abstract ? `## Résumé\n${abstract}\n\n` : ''}## Citation BibTeX\n\`\`\`bibtex\n${bibtex}\n\`\`\`\n\n## Notes de lecture\n- `;
+
+        createNote({ title, tags: 'bibliographie, doi', content });
+        elStatus.textContent = `Fiche DOI importée.`;
+      }
+    }
+
     document.getElementById('btnRef').onclick = () => {
       document.getElementById('refInput').value = '';
       document.getElementById('refModal').showModal();
@@ -1020,54 +1639,9 @@ Règles :
       const btn = document.getElementById('btnFetchRef');
       btn.disabled = true;
       btn.textContent = 'Recherche...';
-
       try {
-        const arxivMatch = raw.match(/(?:arxiv\.org\/(?:abs|pdf)\/|arxiv:)?(\d{4}\.\d{4,5}(?:v\d+)?)/i);
-        if (arxivMatch) {
-          const arxivId = arxivMatch[1];
-          const res = await fetch(`https://export.arxiv.org/api/query?id_list=${encodeURIComponent(arxivId)}`);
-          const xmlText = await res.text();
-          const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
-          const entry = doc.querySelector('entry');
-          if (!entry || !entry.querySelector('title')) throw new Error('Article arXiv introuvable');
-
-          const title = entry.querySelector('title').textContent.replace(/\s+/g, ' ').trim();
-          const authors = [...entry.querySelectorAll('author name')].map((a) => a.textContent.trim());
-          const summary = entry.querySelector('summary')?.textContent.replace(/\s+/g, ' ').trim() || '';
-          const published = (entry.querySelector('published')?.textContent || '').slice(0, 10);
-          const year = published.slice(0, 4) || '2026';
-          const firstAuthorLast = (authors[0] || 'Author').split(' ').pop().replace(/[^a-zA-Z]/g, '');
-          const bibKey = `${firstAuthorLast}${year}_${arxivId.replace('.', '_')}`;
-
-          const bibtex = `@article{${bibKey},\n  title = {${title}},\n  author = {${authors.join(' and ')}},\n  year = {${year}},\n  eprint = {${arxivId}},\n  archivePrefix = {arXiv}\n}`;
-          const content = `- **Auteurs :** ${authors.join(', ')}\n- **Date :** ${published} | **arXiv :** [${arxivId}](https://arxiv.org/abs/${arxivId}) | [PDF](https://arxiv.org/pdf/${arxivId}.pdf)\n\n## Résumé\n${summary}\n\n## Citation BibTeX\n\`\`\`bibtex\n${bibtex}\n\`\`\`\n\n## Notes de lecture\n- `;
-
-          createNote({ title, tags: 'bibliographie, arxiv', content });
-          document.getElementById('refModal').close();
-          elStatus.textContent = `Fiche arXiv:${arxivId} importée.`;
-        } else {
-          const doi = raw.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').replace(/^doi:/i, '').trim();
-          const res = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`);
-          if (!res.ok) throw new Error('DOI introuvable sur CrossRef');
-          const msg = (await res.json()).message;
-
-          const title = (msg.title?.[0] || doi).replace(/\s+/g, ' ').trim();
-          const authors = (msg.author || []).map((a) => `${a.given || ''} ${a.family || ''}`.trim());
-          const journal = msg['container-title']?.[0] || '';
-          const year = String(msg.published?.['date-parts']?.[0]?.[0] || '');
-          const volume = msg.volume || '';
-          const pages = msg.page || '';
-          const abstract = (msg.abstract || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-          const firstAuthorLast = (msg.author?.[0]?.family || 'Author').replace(/[^a-zA-Z]/g, '');
-          const bibKey = `${firstAuthorLast}${year}`;
-
-          const bibtex = `@article{${bibKey},\n  title = {${title}},\n  author = {${authors.join(' and ')}},\n  journal = {${journal}},\n  year = {${year}},\n  volume = {${volume}},\n  pages = {${pages}},\n  doi = {${doi}}\n}`;
-          const content = `- **Auteurs :** ${authors.join(', ')}\n- **Revue :** *${journal}* (${year}) | **DOI :** [${doi}](https://doi.org/${doi})\n\n${abstract ? `## Résumé\n${abstract}\n\n` : ''}## Citation BibTeX\n\`\`\`bibtex\n${bibtex}\n\`\`\`\n\n## Notes de lecture\n- `;
-
-          createNote({ title, tags: 'bibliographie, doi', content });
-          document.getElementById('refModal').close();
-          elStatus.textContent = `Fiche DOI importée.`;
-        }
+        await importReferenceByQuery(raw);
+        document.getElementById('refModal').close();
       } catch (err) {
         alert('Erreur import : ' + err.message);
       } finally {
@@ -1258,7 +1832,41 @@ ${bodyTex}
       scheduleAutoSync();
     };
 
-    // Synchronisation GitHub avec détection de conflits SHA + upload médias (audio/ et images/)
+    // Compilation automatique du fichier global references.bib
+    async function syncBibtexFile(cfg, headers, force = false) {
+      const entriesByKey = new Map();
+      for (const n of notes) {
+        const blocks = [...n.content.matchAll(/```bibtex\s*([\s\S]*?)```/gi)];
+        for (const b of blocks) {
+          const entry = b[1].trim();
+          const keyMatch = entry.match(/^@\w+\s*\{\s*([^,\s]+)/);
+          const key = keyMatch ? keyMatch[1] : entry.slice(0, 40);
+          if (!entriesByKey.has(key)) entriesByKey.set(key, entry);
+        }
+      }
+      if (entriesByKey.size === 0) return;
+
+      const bibContent = `% Généré automatiquement par Notes de Recherche\n\n${[...entriesByKey.values()].join('\n\n')}\n`;
+      if (!force && localStorage.getItem('rn_bib_cache') === bibContent) return;
+
+      const url = `https://api.github.com/repos/${cfg.repo}/contents/references.bib`;
+      let sha;
+      const check = await fetch(url, { headers });
+      if (check.ok) sha = (await check.json()).sha;
+
+      const put = await fetch(url, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({
+          message: `Update references.bib (${entriesByKey.size} entrées)`,
+          content: toB64(bibContent),
+          ...(sha ? { sha } : {})
+        })
+      });
+      if (put.ok) localStorage.setItem('rn_bib_cache', bibContent);
+    }
+
+    // Synchronisation GitHub avec détection de conflits SHA + médias + references.bib
     function serializeNoteMd(n) {
       return `---\ntitle: "${n.title.replace(/"/g, '\\"')}"\ntags: "${n.tags}"\nupdatedAt: "${n.updatedAt}"\nid: "${n.id}"\n---\n\n${n.content}`;
     }
@@ -1355,6 +1963,8 @@ ${bodyTex}
           }
         }
 
+        await syncBibtexFile(cfg, headers, !silent);
+
         saveLocal();
         if (currentId) {
           const cur = notes.find((x) => x.id === currentId);
@@ -1400,13 +2010,38 @@ ${bodyTex}
     });
     window.addEventListener('online', () => syncGitHub(true));
 
-    if (notes.length === 0) createNote();
-    else loadNote(currentId);
+    // Réception depuis le menu "Partager" mobile (Web Share Target)
+    async function handleIncomingShare() {
+      const params = new URLSearchParams(window.location.search);
+      const sTitle = (params.get('title') || '').trim();
+      const sText = (params.get('text') || '').trim();
+      const sUrl = (params.get('url') || '').trim();
+      if (!sTitle && !sText && !sUrl) return false;
 
-    if (importedViaQr) {
-      elStatus.textContent = 'Configuration importée via QR Code !';
+      history.replaceState(null, '', window.location.pathname + window.location.hash);
+      const combined = `${sUrl} ${sText} ${sTitle}`;
+      if (/(?:arxiv\.org\/(?:abs|pdf)\/|arxiv:)?\d{4}\.\d{4,5}/i.test(combined) || /10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+/.test(combined)) {
+        try {
+          await importReferenceByQuery(combined);
+          return true;
+        } catch (_) {}
+      }
+      const bodyParts = [sText, sUrl ? `Source : ${sUrl}` : ''].filter(Boolean).join('\n\n');
+      createNote({ title: sTitle || 'Lien partagé', tags: 'partage', content: bodyParts });
+      return true;
     }
-    syncGitHub(true);
+
+    (async () => {
+      const handledShare = await handleIncomingShare();
+      if (!handledShare) {
+        if (notes.length === 0) createNote();
+        else loadNote(currentId);
+      }
+      if (importedViaQr) {
+        elStatus.textContent = 'Configuration importée via QR Code !';
+      }
+      syncGitHub(true);
+    })();
   </script>
 </body>
 </html>
